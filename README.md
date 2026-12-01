@@ -3,6 +3,10 @@
 Backend API for the StemForge group project, built with Node.js,
 Express, Mongoose, and MongoDB Atlas.
 
+- Website: [stemforgelab.online](https://stemforgelab.online)
+- Live Swagger UI: [API documentation](https://stemforge-server.onrender.com/api-docs/)
+- Frontend repository: [stemforge-client](https://github.com/Ngocphuc-IS/stemforge-client)
+
 ## Current functionality
 
 - Health endpoint: `GET /api/health`
@@ -22,7 +26,7 @@ Realtime MVP passed scoped REST/Socket.IO checks on Render Live 86aa3cb.
 See the realtime section for verified scope and remaining local-only checks.
 Audio/stem replacement remains pending.
 
-## Original stem download API (local feature; not deployed)
+## Original stem download API (available on Render)
 
 `GET /api/tracks/{trackId}/stems/{stemId}/download` requires Bearer authentication,
 Track visibility (public or own private) and `isDownloadable: true`, including
@@ -36,13 +40,18 @@ supported; legacy/external URLs return 422 without fetching them. Unauthorized
 private/missing Tracks return 404, disabled downloads 403 and invalid inputs 400.
 Existing public playback URLs remain accessible; an issued link cannot be
 revoked before expiry. See the [frontend handoff and verification limits](docs/DOWNLOAD_FRONTEND_HANDOFF.md).
-The overall contract remains Draft. Real Cloudinary original-byte delivery and
-normal Chrome downloads through a local backend passed the November 23 smoke;
-Render Download acceptance has not been run. See the handoff for expiry evidence
-and cleanup. Use `npm.cmd run test:downloads` for the focused isolated suite,
-also included once in `test:tracks` / `test:ci`.
+The overall contract remains Draft. The live Swagger UI documents this endpoint;
+Render Download access and original-byte delivery were verified at b3c72c5.
+Phuc's seven manual functional acceptance checks on the primary production domain
+passed on December 1, 2026, including original downloads and My Collection.
+This acceptance is recorded in StemForge_Report_20261201.docx, sections 4.3 and
+4.6; it is supplied evidence, not a new test run for this README update. Manual
+functional acceptance on the www hostname was not recorded. Earlier local
+provider/browser and expiry evidence retains its original scope in the handoff.
+Use `npm.cmd run test:downloads` for the focused isolated suite, also included
+once in `test:tracks` / `test:ci`.
 
-## My Collection API (local feature; not deployed)
+## My Collection API (available on Render)
 
 `GET /api/tracks/liked?page=1&limit=12` requires Bearer authentication and returns
 `{ data: Track[], pagination: { page, limit, total, totalPages } }`. This is the
@@ -56,12 +65,30 @@ Track response context is unchanged: public artist allowlist (or null) and
 current-user `likedByMe`. Existing Like/Unlike endpoints change membership.
 No new model, shared index, environment setting or Cloudinary operation is added.
 The overall contract remains Draft. See the [frontend handoff and evidence
-boundaries](docs/MY_COLLECTION_FRONTEND_HANDOFF.md) before integration.
+boundaries](docs/MY_COLLECTION_FRONTEND_HANDOFF.md). The live Swagger UI documents
+this endpoint. My Collection passed Phuc's December 1, 2026 primary-domain
+manual acceptance as part of the seven-check record cited above; no new
+functional tests were run for this documentation update.
 
 Run `npm.cmd run test:collection` for the focused loopback/mock suite. It is also
 included exactly once by `test:tracks` / `test:ci`; the standalone run is not
 added again to the full automated count. The optional real-Mongo probe is manual,
 uses a new loopback-only replica set, and is not part of CI.
+
+## Mongoose security patch (merged and deployed)
+
+The Mongoose 9.11.1 -> 9.11.4 patch was merged into main through
+[PR #66](https://github.com/nguyenntkpvnm21/stemforge-server/pull/66), merge commit
+[`405bb00`](https://github.com/nguyenntkpvnm21/stemforge-server/commit/405bb00a8621b7666f9948d4fce8bbad7110a7ea).
+On December 1, 2026, Nguyen confirmed `405bb00` as the Live commit in the Render
+Dashboard. This deployment statement relies on that Dashboard confirmation;
+health and Swagger alone do not identify the running dependency revision.
+
+Only the required kareem and mquery patch resolutions accompany the update;
+Multer and application logic remain unchanged. See the dated
+[Mongoose security checkpoint](docs/MONGOOSE_SECURITY.md) for the original
+verification results and remaining advisory boundaries. Those historical
+figures are unchanged, and no tests were rerun for this README-only update.
 
 ## Upload frontend handoff (MVP choice agreed; acceptance pending)
 
