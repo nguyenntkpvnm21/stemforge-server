@@ -5,6 +5,7 @@ const {
 } = require('../validators/track.validator');
 const mongoose = require('mongoose');
 const TrackLike = require('../models/TrackLike');
+const TrackComment = require('../models/TrackComment');
 const trackResponseService = require('../services/track-response.service');
 const trackCollectionService = require('../services/track-collection.service');
 const trackEvents = require('../services/track-events.service');
@@ -303,6 +304,10 @@ async function deleteTrack(req, res, next) {
           await TrackLike.deleteMany({
             trackId: deletedTrack._id,
           })
+            .session(session)
+            .exec();
+
+          await TrackComment.deleteMany({ trackId: deletedTrack._id })
             .session(session)
             .exec();
 

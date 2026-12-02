@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 
 const Track = require('../src/models/Track');
 const TrackLike = require('../src/models/TrackLike');
+const TrackComment = require('../src/models/TrackComment');
 const { deleteTrack } = require('../src/controllers/track.controller');
 const sample = require('./fixtures/track-contract-draft.json');
 
@@ -106,7 +107,11 @@ function mockDatabase(t, settings = {}) {
     })
   );
 
-  return { transaction, remove, cleanup };
+  const cleanupComments = t.mock.method(TrackComment, 'deleteMany', () =>
+    makeQuery(session, () => ({ deletedCount: 1 }))
+  );
+
+  return { transaction, remove, cleanup, cleanupComments };
 }
 
 for (const isPublic of [true, false]) {
@@ -135,6 +140,8 @@ for (const isPublic of [true, false]) {
       }]);
 
       assert.equal(db.cleanup.mock.callCount(), 1);
+      assert.equal(db.cleanupComments.mock.callCount(), 1);
+      assert.deepEqual(db.cleanupComments.mock.calls[0].arguments, [{ trackId: sample._id }]);
 
       // Cleanup includes every user's likes for this Track only.
       assert.deepEqual(db.cleanup.mock.calls[0].arguments, [{
@@ -165,6 +172,7 @@ test('returns 404 without deleting likes when no owned Track matches', async (t)
   });
 
   assert.equal(db.cleanup.mock.callCount(), 0);
+  assert.equal(db.cleanupComments.mock.callCount(), 0);
   assert.equal(res.statusCode, 404);
   assert.deepEqual(res.body, { message: 'Track not found' });
   assert.equal(res.endCalls, 0);
@@ -186,6 +194,7 @@ async function expectRejection(t, req, status, message) {
   assert.equal(db.transaction.mock.callCount(), 0);
   assert.equal(db.remove.mock.callCount(), 0);
   assert.equal(db.cleanup.mock.callCount(), 0);
+  assert.equal(db.cleanupComments.mock.callCount(), 0);
 }
 
 test('rejects an unauthenticated request before starting a transaction', async (t) => {
@@ -225,6 +234,7 @@ test('forwards a Track deletion error without cleaning up likes', async (t) => {
 
   assert.equal(db.remove.mock.callCount(), 1);
   assert.equal(db.cleanup.mock.callCount(), 0);
+  assert.equal(db.cleanupComments.mock.callCount(), 0);
   assert.equal(next.mock.callCount(), 1);
   assert.equal(next.mock.calls[0].arguments[0], error);
 

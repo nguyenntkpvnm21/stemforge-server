@@ -1,4 +1,6 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
+const { listComments, createComment, deleteComment } = require('../controllers/track-comment.controller');
 
 const {
   listTracks,
@@ -1351,5 +1353,76 @@ router.delete('/:trackId/like', authenticate, unlikeTrack);
  *             schema: { $ref: '#/components/schemas/ErrorResponse' }
  */
 router.get('/:trackId/stems/:stemId/download', authenticate, getStemDownload);
+
+const commentRateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  identifier: 'track-comment',
+  keyGenerator: (req) => String(req.user._id),
+  handler: (_req, res) => res.status(429).json({ message: 'Too many comments. Try again in a minute.' }),
+});
+
+/**
+ * @openapi
+ * /api/tracks/{trackId}/comments:
+ *   parameters:
+ *     - { in: path, name: trackId, required: true, schema: { type: string } }
+ *   get:
+ *     tags: [Tracks]
+ *     summary: Read a public Track's comments
+ *     parameters:
+ *       - in: query
+ *         name: before
+ *         description: The nextCursor from the previous response.
+ *         schema: { type: string }
+ *     responses:
+ *       '200':
+ *         description: Up to 20 comments with id, author, body, atSeconds and createdAt, plus a nullable nextCursor.
+ *       '400': { description: Invalid Track ID or cursor. }
+ *       '404': { description: Track is missing or private. }
+ *   post:
+ *     tags: [Tracks]
+ *     summary: Post a comment with an optional playback time
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [body, requestId]
+ *             properties:
+ *               body: { type: string, minLength: 1, maxLength: 500 }
+ *               atSeconds: { type: integer, minimum: 0, nullable: true }
+ *               requestId: { type: string, format: uuid, description: Reuse the same UUID when retrying this post. }
+ *     responses:
+ *       '200': { description: Existing comment replayed. }
+ *       '201': { description: Comment posted. }
+ *       '400': { description: Invalid Track ID, comment or timestamp. }
+ *       '401': { description: Authentication required. }
+ *       '404': { description: Track is missing or private. }
+ *       '409': { description: Request ID was already used with different comment content. }
+ *       '429': { description: Comment rate limit reached. }
+ * /api/tracks/{trackId}/comments/{commentId}:
+ *   delete:
+ *     tags: [Tracks]
+ *     summary: Delete a comment as its author
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - { in: path, name: trackId, required: true, schema: { type: string } }
+ *       - { in: path, name: commentId, required: true, schema: { type: string } }
+ *     responses:
+ *       '204': { description: Comment deleted. }
+ *       '400': { description: Invalid Track or comment ID. }
+ *       '401': { description: Authentication required. }
+ *       '404': { description: Public Track or own comment not found. }
+ */
+router.get('/:trackId/comments', listComments);
+router.post('/:trackId/comments', authenticate, commentRateLimit, createComment);
+router.delete('/:trackId/comments/:commentId', authenticate, deleteComment);
 
 module.exports = router;
