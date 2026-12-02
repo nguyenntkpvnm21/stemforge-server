@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const Track = require('../src/models/Track');
 const TrackLike = require('../src/models/TrackLike');
+const TrackComment = require('../src/models/TrackComment');
 const events = require('../src/services/track-events.service');
 const responseService = require('../src/services/track-response.service');
 const { setTrackLikeState } = require('../src/services/track-like.service');
@@ -67,6 +68,7 @@ function setup(t, { rollback = false, retry = false, publishError = false } = {}
     }, false);
   });
   t.mock.method(Track, 'findOneAndDelete', () => query(() => { const old = stored; stored = null; return old; }));
+  t.mock.method(TrackComment, 'deleteMany', () => query(() => ({ deletedCount: 0 })));
   t.mock.method(TrackLike, 'deleteMany', () => query(() => { membership = null; return { deletedCount: 0 }; }));
   t.mock.method(responseService, 'enrichTracks', async (tracks, user, actual) => {
     assert.equal(actual, session);

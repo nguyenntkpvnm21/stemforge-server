@@ -22,6 +22,7 @@ const cloudinary = require('../../src/config/cloudinary');
 const User = require('../../src/models/User');
 const Track = require('../../src/models/Track');
 const TrackLike = require('../../src/models/TrackLike');
+const TrackComment = require('../../src/models/TrackComment');
 const Receipt = require('../../src/models/TrackCreateIdempotency');
 const authLimiter = require('../../src/middlewares/auth-rate-limit.middleware');
 
@@ -158,7 +159,7 @@ async function startFixture(t, slots) {
       return index < 0 ? null : session.records.splice(index, 1)[0];
     },
   }));
-  t.mock.method(TrackLike, 'deleteMany', () => ({
+  for (const model of [TrackLike, TrackComment]) t.mock.method(model, 'deleteMany', () => ({
     session(value) { assert.equal(value, session); return this; },
     async exec() { return { deletedCount: 0 }; },
   }));
