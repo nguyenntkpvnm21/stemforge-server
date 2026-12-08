@@ -265,8 +265,9 @@ test('Swagger response and request schemas agree with the implemented contract',
 
 test('filtered HTTP list preserves pagination, artist, viewer membership and optional authentication', async (t) => {
   const server = await startServer(t, { likedIds: [sample._id], expectedFilter: {
-    isPublic: true, title: { $regex: 'demo', $options: 'i' }, genre: { $regex: '^electronic$', $options: 'i' },
-    key: { $regex: '^am$', $options: 'i' }, bpm: { $gte: 128, $lte: 128 },
+    isPublic: true, title: { $regex: 'demo', $options: 'i' },
+    genre: { $regex: '(?:^|[,/])\\s*electronic\\s*(?:[,/]|$)', $options: 'i' },
+    key: { $regex: '^\\s*A\\s*(?:m|min|minor)\\s*$', $options: 'i' }, bpm: { $gte: 128, $lte: 128 },
   } });
   const query = '?q=demo&genre=electronic&key=am&bpmMin=128&bpmMax=128&page=2&limit=1';
   const response = await server.send(query, { userId: viewerId });
@@ -315,7 +316,9 @@ for (const [parameter, field] of Object.entries({ q: 'title', genre: 'genre', ke
     const literal = 'Demo.*[Live]+\\u0000 %00';
     const escaped = 'Demo\\.\\*\\[Live\\]\\+\\\\u0000 %00';
     const server = await startServer(t, { expectedFilter: {
-      isPublic: true, [field]: { $regex: parameter === 'q' ? escaped : '^' + escaped + '$', $options: 'i' },
+      isPublic: true, [field]: { $regex: parameter === 'q' ? escaped
+        : parameter === 'genre' ? '(?:^|[,/])\\s*' + escaped + '\\s*(?:[,/]|$)'
+        : '^' + escaped + '$', $options: 'i' },
     } });
     const response = await server.send('?' + parameter + '=' + encodeURIComponent('  ' + literal + '  '));
     assert.equal(response.status, 200);

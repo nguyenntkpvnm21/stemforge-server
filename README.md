@@ -505,7 +505,12 @@ Query parameters (each accepts one scalar value):
 - `page`: positive integer, default 1.
 - `limit`: integer from 1 to 100, default 12.
 - `q`: literal title substring, case-insensitive.
-- `genre`, `key`: case-insensitive full-value literal matches, with no fixed enum.
+- `genre`: case-insensitive whole comma/slash-separated component. `Pop` matches
+  `Pop, R&B` and `Pop, Disco-Pop`, but not `Disco-Pop` by itself. Complete compound
+  values remain usable; other regex metacharacters stay literal.
+- `key`: equivalent major/minor spellings match, e.g. `Am` / `A min` / `A minor`
+  and `B` / `Bmaj` / `B major`. ASCII/Unicode sharp and flat symbols are equivalent.
+  Custom key names retain full-value literal matching. No fixed enum.
 - `bpmMin`, `bpmMax`: inclusive positive finite BPM bounds; either can be omitted.
 - `tag`: case-insensitive full-value literal match against one element of `tags`.
 - `sort`: exactly `newest` (default) or `mostLiked`, case-sensitive; no trimming.
@@ -520,6 +525,20 @@ accent distinctions; musical keys receive no enharmonic normalization. A tag
 must match a whole array element: `Rock` does not match `Rock Remix`, and separate
 elements cannot combine into a match. Use singular `tag`; plural `tags` is not a
 supported query parameter. The 100-character bound also applies to tag.
+
+`GET /api/tracks/filters` returns `{data:{genres:[],keys:[]}}` suggestions from
+**all public Tracks**, independent of pagination and viewer ownership. Private
+metadata, Track/User IDs and counts are excluded. Genres are split on commas and
+slashes; recognized keys use display names such as `A minor` and `B major`.
+Lists are case-insensitively deduplicated and sorted; empty datasets return two
+empty arrays. No query parameters are accepted. Authentication is optional, but
+a supplied invalid token returns 401. Responses use `Cache-Control: no-store`.
+No metadata migration, schema/index change or new dependency is required.
+
+Deploy the backend before the discovery frontend: its suggestions and alias/
+component matching need this release. These are intentional discovery behavior
+changes; the overall Track/Stem contract remains Draft. Regression coverage is
+included once in `npm run test:tracks` / `npm run test:ci`.
 
 BPM bounds accept plain decimal query strings of at most 32 characters, such as
 `120` or `120.5`, and must be greater than zero. Fractions need digits before and

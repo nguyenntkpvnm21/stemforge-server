@@ -1,13 +1,10 @@
+const { escapeRegex, genrePattern, keyPattern } = require('../services/track-discovery.service');
 const allowedParameters = new Set(['page', 'limit', 'q', 'genre', 'key', 'bpmMin', 'bpmMax', 'tag', 'sort']);
 const textFields = { q: 'title', genre: 'genre', key: 'key', tag: 'tags' };
 const sortOrders = {
   newest: { createdAt: -1, _id: -1 },
   mostLiked: { likesCount: -1, createdAt: -1, _id: -1 },
 };
-
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 function parseTrackListFilters(query) {
   if (!query || typeof query !== 'object' || Array.isArray(query) ||
@@ -31,8 +28,11 @@ function parseTrackListFilters(query) {
     if (value.includes('\u0000')) {
       return { error: parameter + ' must not contain U+0000 (NUL).' };
     }
-    const literal = escapeRegex(value.trim());
-    filter[field] = { $regex: parameter === 'q' ? literal : '^' + literal + '$', $options: 'i' };
+    const text = value.trim();
+    const pattern = parameter === 'genre' ? genrePattern(text)
+      : parameter === 'key' ? keyPattern(text)
+      : parameter === 'q' ? escapeRegex(text) : '^' + escapeRegex(text) + '$';
+    filter[field] = { $regex: pattern, $options: 'i' };
   }
 
   const bounds = {};

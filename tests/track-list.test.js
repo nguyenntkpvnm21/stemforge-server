@@ -155,7 +155,8 @@ test('uses one AND filter for data and total while retaining sort, pagination an
   assert.equal(res.statusCode, 200);
   assert.deepEqual(calls.findFilter, {
     isPublic: true, title: { $regex: 'Demo\\.\\*', $options: 'i' },
-    genre: { $regex: '^Electronic$', $options: 'i' }, key: { $regex: '^Am$', $options: 'i' },
+    genre: { $regex: '(?:^|[,/])\\s*Electronic\\s*(?:[,/]|$)', $options: 'i' },
+    key: { $regex: '^\\s*A\\s*(?:m|min|minor)\\s*$', $options: 'i' },
     bpm: { $gte: 120.5, $lte: 130 },
   });
   assert.equal(calls.findFilter, calls.countFilter);
