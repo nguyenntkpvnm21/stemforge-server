@@ -23,6 +23,7 @@ const {
 } = require('../controllers/track-like.controller');
 
 const { getStemDownload } = require('../controllers/stem-download.controller');
+const { getTrackFilterOptions } = require('../controllers/track-filter-options.controller');
 
 const router = express.Router();
 
@@ -270,6 +271,51 @@ router.get('/mine', authenticate, listMyTracks);
 
 /**
  * @openapi
+ * /api/tracks/filters:
+ *   get:
+ *     tags: [Tracks]
+ *     summary: Get genre and musical-key suggestions from all public Tracks
+ *     description: >-
+ *       No query parameters. Public-only for every viewer; private metadata is
+ *       excluded even for its owner. Genres are split on commas/slashes and
+ *       trimmed. Recognized keys are displayed as A minor, B major, etc.; custom
+ *       keys remain available. Lists are deduplicated ignoring case and sorted.
+ *       No pagination, Track IDs, author data or counts are returned. Supplied
+ *       Bearer authentication must be valid, as for the public Track list.
+ *       Cache-Control is no-store. The overall contract remains Draft.
+ *     security:
+ *       - {}
+ *       - bearerAuth: []
+ *     responses:
+ *       '200':
+ *         description: Genre and key suggestions, or empty arrays.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [data]
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   required: [genres, keys]
+ *                   properties:
+ *                     genres:
+ *                       type: array
+ *                       items: { type: string }
+ *                     keys:
+ *                       type: array
+ *                       items: { type: string }
+ *       '400':
+ *         description: Query parameters are not supported.
+ *       '401':
+ *         description: Supplied token is invalid or expired.
+ *       '500':
+ *         description: Database or authentication service failed.
+ */
+router.get('/filters', optionalAuthenticate, getTrackFilterOptions);
+
+/**
+ * @openapi
  * /api/tracks/liked:
  *   get:
  *     tags: [Tracks]
@@ -353,7 +399,12 @@ router.get('/liked', authenticate, listLikedTracks);
  *       includes public artist information and personalized likedByMe (false
  *       for guests). The list remains public-only for authenticated users.
  *       Optional q, genre, key, bpmMin, bpmMax, and tag combine with AND. q is a
- *       literal title substring; genre and key are full-value literal matches.
+ *       literal title substring; genre matches a whole comma/slash-separated
+ *       component (Pop matches Pop, R&B, but not Disco-Pop). A complete compound
+ *       genre value also remains usable. Key recognizes major/minor aliases:
+ *       Am, A min and A minor match each other; B, Bmaj and B major match each
+ *       other. ASCII/Unicode sharp and flat signs are equivalent; enharmonically
+ *       named notes are not converted. Unrecognized key names match literally.
  *       tag matches one full element of tags literally, ignoring case.
  *       Text matches ignore case, preserve accent distinctions, and trim query
  *       whitespace. Text values must be nonempty and at most 100 characters
@@ -401,7 +452,7 @@ router.get('/liked', authenticate, listLikedTracks);
  *       - in: query
  *         name: genre
  *         required: false
- *         description: Case-insensitive full-value literal genre match; trimmed, nonempty. No fixed enum.
+ *         description: Case-insensitive literal whole genre component, delimited by comma or slash. Trimmed, nonempty; no fixed enum. Suggestions at /api/tracks/filters.
  *         schema:
  *           type: string
  *           minLength: 1
@@ -410,7 +461,7 @@ router.get('/liked', authenticate, listLikedTracks);
  *       - in: query
  *         name: key
  *         required: false
- *         description: Case-insensitive full-value literal musical key match; trimmed, nonempty. No enharmonic normalization or fixed enum.
+ *         description: Case-insensitive musical key with major/minor spelling aliases; unrecognized keys match literally. No enharmonic pitch conversion or fixed enum. Suggestions at /api/tracks/filters.
  *         schema:
  *           type: string
  *           minLength: 1

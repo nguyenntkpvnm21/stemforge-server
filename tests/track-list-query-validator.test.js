@@ -7,11 +7,12 @@ test('default filter is public-only and does not incorporate pagination', () => 
   assert.deepEqual(parseTrackListFilters({ page: '2', limit: '5' }), { filter: { isPublic: true }, sort: newest });
 });
 
-test('combines trimmed title, exact genre/key and inclusive decimal bounds with AND', () => {
+test('combines trimmed title, component genre, key aliases and inclusive decimal bounds with AND', () => {
   const result = parseTrackListFilters({ q: '  demo  ', genre: ' Electronic ', key: ' Am ', bpmMin: '120.5', bpmMax: '128' });
   assert.deepEqual(result, { filter: {
     isPublic: true, title: { $regex: 'demo', $options: 'i' },
-    genre: { $regex: '^Electronic$', $options: 'i' }, key: { $regex: '^Am$', $options: 'i' },
+    genre: { $regex: '(?:^|[,/])\\s*Electronic\\s*(?:[,/]|$)', $options: 'i' },
+    key: { $regex: '^\\s*A\\s*(?:m|min|minor)\\s*$', $options: 'i' },
     bpm: { $gte: 120.5, $lte: 128 },
   }, sort: newest });
 });
@@ -25,7 +26,7 @@ test('title regex metacharacters and MongoDB-looking text are literal', () => {
   }
 });
 
-test('genre and key use case-insensitive full-value literal matches', () => {
+test('custom genre components and unknown key names retain case-insensitive literal matching', () => {
   const { filter } = parseTrackListFilters({ genre: 'R&B (Live)', key: 'A+' });
   const genre = new RegExp(filter.genre.$regex, filter.genre.$options);
   const key = new RegExp(filter.key.$regex, filter.key.$options);
@@ -106,7 +107,8 @@ test('tag matches one full array element literally, with trimming and case-insen
 test('tag and existing metadata filters combine without putting sort into the filter', () => {
   assert.deepEqual(parseTrackListFilters({ tag: 'Jazz', q: 'Demo', genre: 'Fusion', key: 'Am', bpmMin: '100', bpmMax: '120', sort: 'mostLiked' }), {
     filter: { isPublic: true, title: { $regex: 'Demo', $options: 'i' },
-      genre: { $regex: '^Fusion$', $options: 'i' }, key: { $regex: '^Am$', $options: 'i' },
+      genre: { $regex: '(?:^|[,/])\\s*Fusion\\s*(?:[,/]|$)', $options: 'i' },
+      key: { $regex: '^\\s*A\\s*(?:m|min|minor)\\s*$', $options: 'i' },
       tags: { $regex: '^Jazz$', $options: 'i' }, bpm: { $gte: 100, $lte: 120 } },
     sort: { likesCount: -1, createdAt: -1, _id: -1 },
   });

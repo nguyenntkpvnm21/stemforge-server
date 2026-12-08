@@ -1,6 +1,52 @@
 # StemForge project status
 
-Last updated: November 24, 2026 (Asia/Saigon).
+Last updated: December 9, 2026 (Asia/Saigon).
+
+## Discovery genre/key and frontend BPM follow-up (December 9, 2026; local verification)
+
+Backend branch `fix/track-discovery-filters`, based on fetched origin/dev
+`b7921230f182ebafa673ce9cc0632567b1bfa63b`. The matching frontend branch is
+based on `663b90e8bd3eef4c32ff4cd52ee91514fefc9a7b`. Existing checkouts and
+handoff files were preserved. This checkpoint records local verification before
+release; Production deployment acceptance remains pending.
+
+Genre now matches whole comma/slash-separated components: Pop includes Pop, R&B
+but not Disco-Pop alone. Musical-key spelling aliases (Am/A min/A minor,
+B/Bmaj/B major, ASCII/Unicode accidentals) match without rewriting metadata;
+enharmonically named notes remain distinct. Unknown keys and regex characters
+remain literal. Public-only scope, AND composition, pagination, default and
+mostLiked ordering, artist/likedByMe, NUL/operator validation are retained.
+This intentionally broadens previous full-value genre/key matching; the overall
+Track/Stem contract remains Draft, not newly approved.
+
+`GET /api/tracks/filters` returns genre/key suggestions across all public Tracks,
+excluding private metadata even for owners. No query parameters, IDs or counts.
+Optional auth and no-store match public discovery. Empty data returns empty
+arrays; actual service errors remain errors. No schema, index, dependency,
+shared DB, provider asset or stored metadata change was made.
+
+Frontend comboboxes support mouse, Arrow keys, Enter, Escape and Tab. Invalid
+BPM drafts (negative/zero/malformed/inverted) show errors and retain the last
+valid range/URL. Filters and page reset apply atomically after a 350 ms debounce;
+keyed responses and aborts prevent stale answers from replacing current results.
+Suggestion failures have an independent retry and do not block discovery.
+
+Actual Windows / Node 24.15.0 verification on the final runtime source:
+**776 automated backend tests passed** (Tracks 425, including 14 new discovery
+tests), zero failures/skips. Frontend **20 filter, 10 mixer, 4 shared-mix and
+28 realtime tests passed**; build/lint passed with 9 existing warnings in mixer
+and detail code, no new warnings. Separate **8 local HTTP/Chrome/real MongoDB
+8.0.34 WiredTiger single-node replica-set groups passed**: real component/alias
+matching and total, public-only all-page suggestions, UI, BPM, atomic pagination,
+late-response race, suggestion retry and responsive/keyboard behavior. Targeted
+ARIA rules found no violations; this is not full accessibility certification.
+Browser, Vite, HTTP/Socket.IO, DB connections, mongod and owned local data were
+cleaned in finally. No Production verification of this change has been run.
+
+Release order: backend discovery first, then matching frontend. After user-led
+deployment, verify Live revision, public suggestions and Pop/R&B/Am/A minor,
+invalid BPM, pagination and detail/back on the actual Production frontend.
+Historical checkpoints and their original figures below are unchanged.
 
 ## Mongoose security patch (November 24, 2026; local only)
 
