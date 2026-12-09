@@ -912,6 +912,24 @@ router.get('/:trackId', optionalAuthenticate, getTrack);
  *       minProperties: 1
  *       additionalProperties: false
  *       properties:
+ *         stemNames:
+ *           type: array
+ *           minItems: 1
+ *           maxItems: 4
+ *           description: Rename existing stems by distinct stemId without changing their audio or order.
+ *           items:
+ *             type: object
+ *             additionalProperties: false
+ *             required: [stemId, name]
+ *             properties:
+ *               stemId:
+ *                 type: string
+ *                 pattern: '^[a-fA-F0-9]{24}$'
+ *               name:
+ *                 type: string
+ *                 description: 1 to 100 characters after trimming.
+ *                 minLength: 1
+ *                 pattern: '\S'
  *         title:
  *           type: string
  *           minLength: 1
@@ -955,14 +973,15 @@ router.get('/:trackId', optionalAuthenticate, getTrack);
  *     description: >-
  *       Requires authentication and ownership. Only supplied metadata
  *       fields are updated. Omitted fields remain unchanged.
- *       Track ID, owner, stems, likes count, creation time, and internal
+ *       Use stemNames to update names of existing stems in the same transaction.
+ *       Track ID, owner, stem audio, stem order, likes count, creation time, and internal
  *       version fields cannot be changed through this endpoint.
  *       Response-only artist and likedByMe are also rejected as inputs.
  *       The response includes both derived fields without storing them.
  *       Metadata changes and response enrichment share one transaction;
  *       enrichment failure rolls back the update. Success follows commit.
- *       Missing Tracks and Tracks belonging to another owner both
- *       return 404. This operation does not create missing Tracks.
+ *       Missing Tracks, Tracks belonging to another owner, and unmatched stem IDs
+ *       return 404 without applying any part of the patch.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -985,6 +1004,12 @@ router.get('/:trackId', optionalAuthenticate, getTrack);
  *               summary: Update only the title
  *               value:
  *                 title: Updated title
+ *             renameStem:
+ *               summary: Rename one existing mixer channel
+ *               value:
+ *                 stemNames:
+ *                   - stemId: '507f1f77bcf86cd799439013'
+ *                     name: Lead vocals
  *             clearOptionalMetadata:
  *               summary: Clear optional metadata and disable downloads
  *               value:

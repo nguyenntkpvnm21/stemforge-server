@@ -19,6 +19,7 @@ const stemFields = new Set([
 ]);
 
 const updateTrackFields = new Set([
+  'stemNames',
   'title',
   'genre',
   'bpm',
@@ -48,6 +49,25 @@ function isPositiveNumber(value) {
   return typeof value === 'number' &&
     Number.isFinite(value) &&
     value > 0;
+}
+
+function validateStemNames(entries) {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 4) {
+    return 'stemNames must contain 1 to 4 rename objects.';
+  }
+  const ids = new Set();
+  for (const entry of entries) {
+    if (!isObject(entry) || Object.keys(entry).length !== 2 ||
+        !hasOwn(entry, 'stemId') || !hasOwn(entry, 'name') ||
+        typeof entry.stemId !== 'string' || !/^[a-f0-9]{24}$/i.test(entry.stemId) ||
+        !isNonEmptyString(entry.name) || entry.name.trim().length > 100) {
+      return 'Each stem rename requires a valid stemId and a name of 1 to 100 characters.';
+    }
+    const id = entry.stemId.toLowerCase();
+    if (ids.has(id)) return 'stemNames must not contain duplicate stem IDs.';
+    ids.add(id);
+  }
+  return null;
 }
 
 function isHttpsUrl(value) {
@@ -164,6 +184,11 @@ function validateUpdateTrackInput(input) {
 
   if (fields.some((field) => !updateTrackFields.has(field))) {
     return 'Request contains unsupported Track fields.';
+  }
+
+  if (hasOwn(input, 'stemNames')) {
+    const error = validateStemNames(input.stemNames);
+    if (error) return error;
   }
 
   for (const field of ['title', 'genre', 'key']) {

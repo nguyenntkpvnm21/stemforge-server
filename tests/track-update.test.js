@@ -111,6 +111,38 @@ for (const [name, body] of successfulUpdates) {
   });
 }
 
+test('renames by stem ID with one owner-scoped update and leaves other stem data untouched', async (t) => {
+  const stemId = sample.stems[0].stemId;
+  const saved = structuredClone(sample);
+  saved.stems[0].name = 'Lead vocals';
+  const update = mockUpdate(t, saved);
+  t.mock.method(trackResponseService, 'enrichTracks', async () => [saved]);
+  const res = makeResponse();
+
+  await updateTrack(makeRequest({ stemNames: [{ stemId, name: ' Lead vocals ' }] }), res, t.mock.fn());
+
+  const [filter, changes, options] = update.mock.calls[0].arguments;
+  assert.equal(filter.artistId, ownerId);
+  assert.equal(filter['stems.stemId'].$all[0].toString(), stemId);
+  assert.deepEqual(changes, { $set: { 'stems.$[stem0].name': 'Lead vocals' } });
+  assert.equal(options.arrayFilters[0]['stem0.stemId'].toString(), stemId);
+  assert.equal(options.session, session);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.data.stems, saved.stems);
+});
+
+test('returns 404 when the owned Track does not have all requested stems', async (t) => {
+  const update = mockUpdate(t, null);
+  const res = makeResponse();
+  const ids = ['1'.repeat(24), '2'.repeat(24)];
+  await updateTrack(makeRequest({
+    title: 'Must not be saved',
+    stemNames: ids.map(stemId => ({ stemId, name: 'Voice' })),
+  }), res, t.mock.fn());
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(update.mock.calls[0].arguments[0]['stems.stemId'].$all.map(String), ids);
+});
+
 test('returns 404 when no owned Track matches', async (t) => {
   const update = mockUpdate(t, null);
   const res = makeResponse();
