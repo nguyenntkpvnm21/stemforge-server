@@ -5,6 +5,24 @@ const {
   validateUpdateTrackInput,
 } = require('../src/validators/track.validator');
 
+test('accepts a stem name patch with optional Track metadata', () => {
+  assert.equal(validateUpdateTrackInput({
+    title: 'Other title',
+    stemNames: [{ stemId: 'a'.repeat(24), name: '  Lead vocals  ' }],
+  }), null);
+});
+
+test('rejects invalid, duplicate, or audio-changing stem names payloads', () => {
+  const stemId = 'a'.repeat(24);
+  const rename = { stemId, name: 'Voice' };
+  for (const stemNames of [
+    null, [], Array(5).fill(rename), [null], [{ ...rename, name: ' ' }],
+    [{ ...rename, name: 'x'.repeat(101) }], [{ ...rename, stemId: 'bad' }],
+    [{ ...rename, audioUrl: 'https://media.example/audio' }],
+    [rename, { stemId: stemId.toUpperCase(), name: 'Other' }],
+  ]) assert.match(validateUpdateTrackInput({ stemNames }), /stem/i);
+});
+
 const singleFieldUpdates = [
   ['title', 'Renamed track'],
   ['genre', 'Jazz'],
