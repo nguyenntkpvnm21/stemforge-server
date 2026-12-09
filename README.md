@@ -1252,3 +1252,7 @@ network retry details and separate historical test runs. Contracts remain Draft.
 `npm run test:realtime` tests real loopback connections, auth/presence/lifecycle and
 transaction retry/rollback/publish failure. Existing regression commands remain
 `npm run test:tracks`, `npm run test:likes`, and `npm run test:uploads`.
+
+## Optional Google sign-in and password recovery
+
+Prepared locally with username/password registration and login, a separate Google button, explicit same-account linking and one-time 15-minute recovery links for linked accounts. An index migration is required before enabling email-free signup. Google and SMTP require deployment configuration and real-provider acceptance. See [Auth setup and verification](docs/AUTH_GOOGLE_RECOVERY.md). Existing password login remains supported.
