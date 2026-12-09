@@ -9,8 +9,8 @@ if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
 const issuer = 'stemforge-server';
 const audience = 'stemforge-client';
 
-function createAccessToken(userId) {
-  return jwt.sign({}, secret, {
+function createAccessToken(userId, sessionVersion = 0) {
+  return jwt.sign(sessionVersion ? { ver: sessionVersion } : {}, secret, {
     algorithm: 'HS256',
     subject: String(userId),
     expiresIn: 3600,

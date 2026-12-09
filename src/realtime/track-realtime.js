@@ -1,3 +1,4 @@
+const authEvents = require('../services/auth-events.service');
 const { randomUUID } = require('node:crypto');
 const { Server } = require('socket.io');
 const Track = require('../models/Track');
@@ -18,7 +19,7 @@ function failure(code) { return { ok: false, error: { code, message: messages[co
 function fault(code) { return Object.assign(new Error(messages[code]), { code }); }
 
 function attachTrackRealtime(server, options = {}) {
-  const loadUser = options.loadUser || (id => User.findById(id).select('_id').maxTimeMS(5000).lean().exec());
+  const loadUser = options.loadUser || (id => User.findById(id).select('_id sessionVersion').maxTimeMS(5000).lean().exec());
   const loadTrack = options.loadTrack || ((id, userId) => Track.findOne({
     _id: id,
     ...(userId ? { $or: [{ isPublic: true }, { artistId: userId }] } : { isPublic: true }),
@@ -79,7 +80,10 @@ function attachTrackRealtime(server, options = {}) {
     return events.coordinator.run(id, async () => {
       if (closing || !client.socket.connected) return null;
       if (expired(client)) throw fault('UNAUTHENTICATED');
-      if (client.userId && !await loadUser(client.userId)) throw fault('UNAUTHENTICATED');
+      if (client.userId) {
+        const user = await loadUser(client.userId);
+        if (!user || (user.sessionVersion ?? 0) !== client.sessionVersion) throw fault('UNAUTHENTICATED');
+      }
       const track = await loadTrack(id, client.userId);
       if (!client.socket.connected || closing) return null;
       if (expired(client)) throw fault('UNAUTHENTICATED');
@@ -127,11 +131,16 @@ function attachTrackRealtime(server, options = {}) {
     }
   });
 
+  const unbindReset = authEvents.onPasswordReset(userId => {
+    for (const client of clients.values()) if (client.userId === userId) terminate(client);
+  });
+
   io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
       let userId = null;
       let expiresAt = null;
+      let sessionVersion = 0;
       if (token !== undefined) {
         if (typeof token !== 'string' || !token) throw fault('UNAUTHENTICATED');
         let payload;
@@ -139,12 +148,14 @@ function attachTrackRealtime(server, options = {}) {
         if (typeof payload.sub !== 'string' || !ID.test(payload.sub) || !Number.isSafeInteger(payload.exp) || payload.exp * 1000 <= Date.now()) {
           throw fault('UNAUTHENTICATED');
         }
-        if (!await loadUser(payload.sub)) throw fault('UNAUTHENTICATED');
+        const user = await loadUser(payload.sub);
+        sessionVersion = payload.ver ?? 0;
+        if (!user || (user.sessionVersion ?? 0) !== sessionVersion) throw fault('UNAUTHENTICATED');
         userId = payload.sub.toLowerCase();
         expiresAt = payload.exp * 1000;
       }
       if (closing || (expiresAt !== null && expiresAt <= Date.now())) throw fault('UNAUTHENTICATED');
-      socket.data.identity = { userId, expiresAt };
+      socket.data.identity = { userId, expiresAt, sessionVersion };
       next();
     } catch (error) {
       const code = messages[error.code] ? error.code : 'INTERNAL_ERROR';
@@ -200,6 +211,7 @@ function attachTrackRealtime(server, options = {}) {
       await new Promise(resolve => io.close(resolve));
       await events.coordinator.idle();
       unbind();
+      unbindReset();
     },
   };
 }

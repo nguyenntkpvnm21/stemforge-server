@@ -11,8 +11,7 @@ const userSchema = new mongoose.Schema(
     },
     email: {
       type: String,
-      required: true,
-      unique: true,
+      required: function () { return Boolean(this.googleSub); },
       trim: true,
       lowercase: true,
       maxlength: 254,
@@ -20,9 +19,14 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: function () { return !this.googleSub; },
       select: false,
     },
+    usernameKey: { type: String, select: false },
+    googleSub: { type: String, select: false },
+    sessionVersion: { type: Number, default: 0 },
+    passwordResetHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
     role: {
       type: String,
       enum: ['user', 'admin'],
@@ -39,10 +43,25 @@ const userSchema = new mongoose.Schema(
       transform(doc, result) {
         delete result.passwordHash;
         delete result.__v;
+        delete result.googleSub;
+        delete result.usernameKey;
+        delete result.sessionVersion;
+        delete result.passwordResetHash;
+        delete result.passwordResetExpiresAt;
         return result;
       },
     },
   }
 );
+
+userSchema.index({ usernameKey: 1 }, {
+  name: 'local_username_unique', unique: true,
+  partialFilterExpression: { usernameKey: { $type: 'string' } },
+});
+userSchema.index({ email: 1 }, {
+  name: 'user_email_present_unique', unique: true,
+  partialFilterExpression: { email: { $type: 'string' } },
+});
+userSchema.index({ googleSub: 1 }, { unique: true, partialFilterExpression: { googleSub: { $type: 'string' } } });
 
 module.exports = mongoose.model('User', userSchema);
