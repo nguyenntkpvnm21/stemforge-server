@@ -44,12 +44,15 @@ const swaggerSpec = swaggerJsdoc({
         },
       },
       schemas: {
+        GoogleCredential: {
+          type: 'object', required: ['credential'],
+          properties: { credential: { type: 'string', maxLength: 16384, writeOnly: true }, password: { type: 'string', format: 'password', writeOnly: true, description: 'Required when linking Google to a username-only account.' } },
+        },
         User: {
           type: 'object',
           required: [
             '_id',
             'username',
-            'email',
             'role',
             'avatarUrl',
             'createdAt',

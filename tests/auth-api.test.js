@@ -44,6 +44,8 @@ async function startServer(t, options = {}) {
     calls.init += 1;
     if (options.initError) throw options.initError;
   });
+  t.mock.method(User, 'exists', async filter => users.some(user =>
+    filter.username?.test(user.username) && Boolean(user.passwordHash)));
   t.mock.method(User, 'create', async input => {
     calls.create.push(input);
     if (options.createError) throw options.createError;
@@ -137,7 +139,7 @@ test('register normalizes identity, hashes the untrimmed password at cost 12 and
   assert.equal(f.calls.init, 1);
   assert.equal(f.users.length, 1);
   const saved = f.calls.create[0];
-  assert.deepEqual(Object.keys(saved).sort(), ['username', 'email', 'passwordHash', 'role'].sort());
+  assert.deepEqual(Object.keys(saved).sort(), ['username', 'usernameKey', 'email', 'passwordHash', 'role'].sort());
   assert.equal(saved.username, 'Listener');
   assert.equal(saved.email, EMAIL);
   assert.equal(saved.role, 'user');
@@ -181,7 +183,7 @@ for (const [name, change, message] of [
 for (const route of ['register', 'login']) {
   const typeMessage = route === 'register' ? 'username, email, and password must be strings.' : 'email and password must be strings.';
   for (const [name, change, message] of [
-    ['missing email', { email: undefined }, typeMessage],
+    ...(route === 'login' ? [['missing email', { email: undefined }, typeMessage]] : []),
     ['operator email', { email: { $ne: null } }, typeMessage],
     ['array email', { email: [EMAIL] }, typeMessage],
     ['blank email', { email: '   ' }, 'Provide a valid email address.'],
@@ -196,7 +198,7 @@ for (const route of ['register', 'login']) {
   ]) {
     test(`${route} rejects ${name} before database access`, async t => {
       const f = await startServer(t);
-      expectError(await f.send(route, { body: { ...registration(), ...change } }), 400, message);
+      expectError(await f.send(route, { body: { ...registration(), ...change, ...(route === 'login' ? { username: undefined } : {}) } }), 400, message);
       assert.equal(f.calls.init, 0);
       assert.equal(f.calls.create.length, 0);
       assert.equal(f.calls.findOne.length, 0);
@@ -225,7 +227,7 @@ test('register maps a normalized duplicate email to 409 without changing the exi
   const f = await startServer(t);
   assert.equal((await f.send('register', { body: registration() })).status, 201);
   const original = f.users[0].toObject();
-  expectError(await f.send('register', { body: { ...registration(), email: '  LISTENER@EXAMPLE.INVALID  ' } }),
+  expectError(await f.send('register', { body: { ...registration(), username: 'OtherListener', email: '  LISTENER@EXAMPLE.INVALID  ' } }),
     409, 'Email is already registered.');
   assert.equal(f.users.length, 1);
   assert.deepEqual(f.users[0].toObject(), original);

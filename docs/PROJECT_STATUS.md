@@ -1,5 +1,21 @@
 # StemForge project status
 
+## Username/password correction (December 9, 2026, local)
+
+Ordinary Register/Login now use username and password, with no email field. Google is a separate option. New names use a lowercase unique usernameKey, while existing unique password names remain usable through a literal case-insensitive legacy lookup. Ambiguous legacy names return 409. Legacy email API callers remain compatible. Google linking for a username-only account requires its current password and preserves User ID and resources.
+
+Actual full backend run passed **815 tests**, including **112 Auth tests**. The revised isolated MongoDB 8.0.34 proof passed **6 groups**, including safe email-index migration and concurrent username signup. Revised Chrome mock checks and 74 frontend tests plus lint/build passed. Existing lint warnings remain. Evidence groups are reported separately. The earlier checkpoint below describes the preceding email-form version.
+
+An intentional reviewed migration replaces only the old full email_1 unique index with a verified unique partial email index, and adds usernameKey uniqueness. scripts/prepare-auth-indexes.js defaults to dry-run and was exercised only against the isolated test database. Shared database apply, Google/SMTP acceptance and deployment remain pending. Accounts without Google or a recovery email cannot recover a forgotten password by mail. Staging remains empty and the overall contract remains Draft.
+
+## Auth UX, optional Google and recovery (December 9, 2026, local)
+
+Prepared on feature/auth-google-recovery from backend origin/dev 7e638a9, with a matching frontend worktree from 141fdf0. Password registration gains client validation, inline server errors, email handoff and Retry-After countdown. Google callback verification, explicit authenticated linking, Account settings and one-time 15-minute password recovery are implemented locally. Provider fields are hidden from User JSON. Reset revokes REST/socket session versions and disconnects existing sockets on the instance.
+
+Final backend npm test passed 800 tests, including 97 Auth tests. Separate single-node MongoDB 8.0.34 proof passed 4 groups and completed cleanup. Frontend lint/build and Auth 5 / filters 27 / mixer 10 / Share Mix 4 / realtime 28 passed. Separate Chrome local provider/API mocks passed. These evidence layers are not added together.
+
+Real Google/SMTP acceptance and Render/Vercel deployment are pending. No shared database/index, protected account or Cloudinary change was performed. Staging is empty. Overall contract remains Draft. Setup, index requirements, limits and reproduction are in [AUTH_GOOGLE_RECOVERY.md](AUTH_GOOGLE_RECOVERY.md).
+
 Last updated: December 9, 2026 (Asia/Saigon).
 
 ## Discovery genre/key and frontend BPM follow-up (December 9, 2026; local verification)

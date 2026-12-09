@@ -26,7 +26,7 @@ async function authenticate(req, res, next) {
 
     const user = await User.findById(payload.sub);
 
-    if (!user) {
+    if (!user || (payload.ver ?? 0) !== (user.sessionVersion ?? 0)) {
       return res.status(401).json({
         message: 'Invalid or expired access token.',
       });
