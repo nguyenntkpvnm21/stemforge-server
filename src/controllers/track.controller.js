@@ -235,10 +235,24 @@ async function updateTrack(req, res, next) {
   try {
     const data = await trackEvents.coordinator.run(trackId, async () => {
       const committed = await mongoose.connection.transaction(async (session) => {
+        const { stemNames, ...metadata } = req.body;
+        const filter = { _id: trackId, artistId: req.user._id };
+        const changes = { ...metadata };
+        const options = { session, returnDocument: 'after', runValidators: true, upsert: false };
+        if (stemNames) {
+          const ids = stemNames.map(({ stemId }) => new mongoose.Types.ObjectId(stemId));
+          // Require every requested ID before applying any metadata or name changes.
+          filter['stems.stemId'] = { $all: ids };
+          options.arrayFilters = stemNames.map(({ name }, index) => {
+            const alias = 'stem' + index;
+            changes['stems.$[' + alias + '].name'] = name.trim();
+            return { [alias + '.stemId']: ids[index] };
+          });
+        }
         const track = await Track.findOneAndUpdate(
-          { _id: trackId, artistId: req.user._id },
-          { $set: req.body },
-          { session, returnDocument: 'after', runValidators: true, upsert: false }
+          filter,
+          { $set: changes },
+          options
         ).exec();
         if (!track) return null;
         const [response] = await trackResponseService.enrichTracks([track], req.user._id, session);
