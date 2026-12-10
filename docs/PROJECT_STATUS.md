@@ -1,5 +1,14 @@
 # StemForge project status
 
+## Profiles and mixer usability (December 10, 2026; pre-release checkpoint)
+
+Prepared on feature/profile-mixer-polish from backend 5e18e30 and frontend 98aee07. Optional-auth profiles expose a strict public allowlist; owner sees all own Tracks, guests/foreign accounts public-only with filtered totals. Owner can edit public display name, bio and HTTPS avatar using an atomic revision guard; username, existing Auth responses/sessions and indexes are preserved.
+
+Frontend adds profile links and owner settings, My Mixes cover/date/settings, a stable unsaved-change indicator, per-stem load/decode progress and retry of only failed audio. Existing successful buffers/settings/loop and request/session guards are retained. No dependency, shared index or asset change is needed.
+
+Actual local checks: backend **882 tests**, frontend **123 tests**, lint/build with the same 3 warnings; separate **6 MongoDB/HTTP groups** and **6 Chrome local groups** passed. Production acceptance is pending at this checkpoint. See [PROFILES_AND_MIXER.md](PROFILES_AND_MIXER.md). Historical metrics below remain unchanged; overall contract is Draft.
+
+
 ## Saved Mixes / My Mixes (December 10, 2026; local only)
 
 Private saved mixer configurations are implemented on feature/saved-mixes from

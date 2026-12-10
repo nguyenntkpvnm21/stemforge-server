@@ -1,5 +1,10 @@
 # StemForge Server
 
+## Profiles (implementation checkpoint, December 10, 2026)
+
+Public creator profiles and owner-only edits use GET /api/users/:id, GET /api/users/:id/tracks and PATCH /api/users/me. Visibility is applied before pagination/count; usernames and sign-in methods are unchanged. No new indexes or environment variables. See [profiles and mixer handoff](docs/PROFILES_AND_MIXER.md) for limits, verification and release steps.
+
+
 ## Private Save Mix / My Mixes (local, not deployed)
 
 Open an accessible Track while signed in, wait for all stems, adjust channel/master
