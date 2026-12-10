@@ -40,7 +40,7 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
     const read = { ids, session: null };
     avatarReads.push(read);
     return {
-      select(fields) { assert.equal(fields, '_id avatarUrl'); return this; },
+      select(fields) { assert.equal(fields, '_id username displayName avatarUrl'); return this; },
       lean() { return this; },
       session(value) { assert.equal(value, session); read.session = value; return this; },
       async exec() {
@@ -109,7 +109,7 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
   assert.equal(post.status, 201);
   const saved = (await post.json()).data;
   assert.deepEqual(saved, {
-    id: comments[0]._id, author: { id: ALICE, username: 'Alice', avatarUrl: profiles.get(ALICE).avatarUrl },
+    id: comments[0]._id, author: { id: ALICE, username: 'Alice', displayName: 'Alice', avatarUrl: profiles.get(ALICE).avatarUrl },
     body: 'Solo here', atSeconds: 30, createdAt: comments[0].createdAt.toISOString(),
   });
   assert.equal(avatarReads.at(-1).session, session, 'POST enrichment shares the write transaction');
@@ -142,7 +142,7 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
       assert.equal(avatarReads.at(-1).session, null);
       assert.equal(page.data[0].author.avatarUrl, null);
       const alice = page.data.find(row => row.author.id === ALICE).author;
-      assert.deepEqual(Object.keys(alice).sort(), ['avatarUrl', 'id', 'username']);
+      assert.deepEqual(Object.keys(alice).sort(), ['avatarUrl', 'displayName', 'id', 'username']);
       assert.equal(alice.avatarUrl, profiles.get(ALICE).avatarUrl);
     } finally { Object.assign(last, previous); }
   });
@@ -162,7 +162,7 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
     const profile = profiles.get(ALICE); profiles.delete(ALICE);
     try {
       const page = await (await call(TRACK)).json();
-      assert.deepEqual(page.data[0].author, { id: ALICE, username: 'Alice', avatarUrl: null });
+      assert.deepEqual(page.data[0].author, { id: ALICE, username: 'Alice', displayName: 'Alice', avatarUrl: null });
     } finally { profiles.set(ALICE, profile); }
   });
   await t.test('avatar query errors remain server errors and a POST rolls back', async () => {
@@ -181,6 +181,29 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
     const before = avatarReads.length;
     assert.equal((await call(PRIVATE)).status, 404);
     assert.equal(avatarReads.length, before);
+  });
+  await t.test('profile display-name edits update old comments and replay while username stays historical', async () => {
+    const user = profiles.get(ALICE);
+    user.username = 'Alice'; user.displayName = 'New public stage name';
+    const page = await (await call(TRACK)).json();
+    assert.equal(page.data[0].author.displayName, user.displayName);
+    assert.equal(page.data[0].author.username, 'Alice');
+    const replay = await call(TRACK, { method: 'POST', user: ALICE, body: data });
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).data.author.displayName, user.displayName);
+    const post = await call(TRACK, { method: 'POST', user: ALICE, body: {
+      body: 'Current public name', requestId: randomUUID(), author: { displayName: 'Spoofed name' },
+    } });
+    assert.equal(post.status, 201); const created = (await post.json()).data;
+    assert.equal(created.author.displayName, user.displayName);
+    assert.equal(created.author.username, 'Alice');
+    assert.equal('displayName' in comments.at(-1), false);
+  });
+  await t.test('clearing display name restores username for existing comments', async () => {
+    profiles.get(ALICE).displayName = '';
+    const page = await (await call(TRACK)).json();
+    assert.equal(page.data[0].author.displayName, 'Alice');
+    assert.equal(page.data[0].author.username, 'Alice');
   });
   assert.equal((await call(TRACK, { method: 'DELETE', user: BOB, suffix: `/${saved.id}` })).status, 404);
   assert.equal((await call(TRACK, { method: 'DELETE', user: ALICE, suffix: `/${saved.id}` })).status, 204);

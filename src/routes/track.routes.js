@@ -103,7 +103,7 @@ router.use((req, res, next) => {
  *           nullable: true
  *           readOnly: true
  *           additionalProperties: false
- *           required: [_id, username, avatarUrl]
+ *           required: [_id, username, displayName, avatarUrl]
  *           description: Public author fields only; null if the owner User no longer exists. artistId is preserved.
  *           properties:
  *             _id:
@@ -111,6 +111,9 @@ router.use((req, res, next) => {
  *               pattern: '^[a-fA-F0-9]{24}$'
  *             username:
  *               type: string
+ *             displayName:
+ *               type: string
+ *               description: Current profile display name, falling back to username. Presentation only; username remains the sign-in identity.
  *             avatarUrl:
  *               type: string
  *               nullable: true
@@ -1451,10 +1454,11 @@ const commentRateLimit = rateLimit({
  *         id: { type: string }
  *         author:
  *           type: object
- *           required: [id, username, avatarUrl]
+ *           required: [id, username, displayName, avatarUrl]
  *           properties:
  *             id: { type: string }
  *             username: { type: string }
+ *             displayName: { type: string, description: Current profile name with username or historical author-name fallback. }
  *             avatarUrl: { type: string, nullable: true }
  *         body: { type: string }
  *         atSeconds: { type: integer, nullable: true }
@@ -1472,7 +1476,7 @@ const commentRateLimit = rateLimit({
  *         schema: { type: string }
  *     responses:
  *       '200':
- *         description: Up to 20 comments with id, author, body, atSeconds and createdAt, plus a nullable nextCursor. Author includes id, username and current avatarUrl (null for an unset avatar or missing User). Only public author fields are returned.
+ *         description: Up to 20 comments with id, author, body, atSeconds and createdAt, plus a nullable nextCursor. Author includes id, username, current displayName and current avatarUrl (null for an unset avatar or missing User). Only public author fields are returned.
  *         content:
  *           application/json:
  *             schema:

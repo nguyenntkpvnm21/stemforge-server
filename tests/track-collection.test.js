@@ -47,7 +47,7 @@ async function fixture(t, options = {}) {
   });
   t.mock.method(User, 'find', filter => {
     calls.authors.push(filter);
-    return { select(value) { assert.equal(value, '_id username avatarUrl'); return this; }, lean() { return this; },
+    return { select(value) { assert.equal(value, '_id username avatarUrl displayName'); return this; }, lean() { return this; },
       async exec() {
         if (options.authorError) throw new Error('Private author lookup diagnostic');
         return users.filter(u => filter._id.$in.map(String).includes(u._id));
@@ -171,7 +171,7 @@ test('response reuses batched artist/membership context without User or Like met
     assert.ok(track.stems[0].stemId);
   }
   assert.equal(r.body.data[0].artist, null); assert.equal(r.body.data[0].artistId, MISSING);
-  assert.deepEqual(Object.keys(r.body.data[1].artist).sort(), ['_id', 'avatarUrl', 'username']);
+  assert.deepEqual(Object.keys(r.body.data[1].artist).sort(), ['_id', 'avatarUrl', 'displayName', 'username']);
   assert.equal(JSON.stringify(r.body).includes('private@example.invalid'), false);
   assert.equal(JSON.stringify(r.body).includes('passwordHash'), false);
 });

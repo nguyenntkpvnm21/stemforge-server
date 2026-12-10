@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),net=require('node:net');
-const {randomBytes}=require('node:crypto'),{once}=require('node:events');
+const {randomBytes,randomUUID}=require('node:crypto'),{once}=require('node:events');
 assert.ok(process.argv.length===2||(process.argv.length===3&&process.argv[2]==='--serve'));
 for(const k of Object.keys(process.env))if(/^(MONGO|MONGODB|MONGOMS|CLOUDINARY|JWT)_/.test(k))delete process.env[k];
 Object.assign(process.env,{NODE_ENV:'test',JWT_SECRET:randomBytes(32).toString('hex'),CLOUDINARY_CLOUD_NAME:'fixture-only',CLOUDINARY_API_KEY:'fixture-only',CLOUDINARY_API_SECRET:'fixture-only',FRONTEND_URL:'http://localhost:5173',ADDITIONAL_FRONTEND_ORIGINS:'',TRUST_PROXY_HOPS:'0',MONGOMS_DOWNLOAD_MIRROR:'https://fastdl.mongodb.org'});
@@ -49,13 +49,15 @@ function payload(owner,isPublic,i=0){return {artistId:owner._id,title:'Profile f
   assert.equal((await list(b)).pagination.total,12);assert.equal((await send('GET','/api/tracks/'+privateTrack._id,b)).status,404);
  });
  await group('real owner PATCH, select:false public fields, avatar context and unchanged Auth contract',async()=>{
+  const posted=await send('POST','/api/tracks/'+publicTrack._id+'/comments',a,{body:'Profile name fixture '+marker,requestId:randomUUID()});assert.equal(posted.status,201);assert.equal(posted.body.data.author.displayName,a.username);
   const original=await User.findById(a._id).select('+passwordHash +sessionVersion').lean();
   const r=await send('PATCH','/api/users/me',a,{displayName:'Fixture musician',bio:'Small public bio',avatarUrl:'https://images.example.invalid/avatar.png',revision:0});
   assert.equal(r.status,200);assert.equal(r.body.data.displayName,'Fixture musician');assert.equal(r.body.data.bio,'Small public bio');assert.equal(r.body.data.revision,1);
   const guest=await send('GET','/api/users/'+a._id);assert.equal(guest.body.data.displayName,'Fixture musician');assert.equal(guest.body.data.bio,'Small public bio');
   const me=await send('GET','/api/auth/me',a);assert.equal(me.body.data.user.username,a.username);assert.equal('bio'in me.body.data.user,false);assert.equal('profileRevision'in me.body.data.user,false);
   const stored=await User.findById(a._id).select('+passwordHash +sessionVersion').lean();assert.ok(stored.passwordHash===original.passwordHash,'Password hash must remain unchanged');assert.equal(stored.sessionVersion,original.sessionVersion);
-  const detail=await send('GET','/api/tracks/'+publicTrack._id);assert.deepEqual(Object.keys(detail.body.data.artist).sort(),['_id','avatarUrl','username']);assert.equal(detail.body.data.artist.avatarUrl,r.body.data.avatarUrl);
+  const detail=await send('GET','/api/tracks/'+publicTrack._id);assert.deepEqual(Object.keys(detail.body.data.artist).sort(),['_id','avatarUrl','displayName','username']);assert.equal(detail.body.data.artist.avatarUrl,r.body.data.avatarUrl);assert.equal(detail.body.data.artist.displayName,'Fixture musician');assert.equal(detail.body.data.artist.username,a.username);
+  const thread=await send('GET','/api/tracks/'+publicTrack._id+'/comments');assert.equal(thread.body.data.find(c=>c.id===posted.body.data.id).author.displayName,'Fixture musician');assert.equal((await Track.findById(publicTrack._id).lean()).displayName,undefined);
  });
  await group('concurrent profile updates use one atomic revision; stale or injected writes rejected',async()=>{
   const r=await Promise.all(['one','two'].map(bio=>send('PATCH','/api/users/me',a,{bio,revision:1})));assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);

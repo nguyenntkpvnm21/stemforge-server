@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const publicName = require('./public-name');
 const TrackLike = require('../models/TrackLike');
 
 async function enrichTracks(tracks, userId, session) {
@@ -13,7 +14,7 @@ async function enrichTracks(tracks, userId, session) {
   const trackIds = data.map((track) => track._id);
 
   const authorQuery = User.find({ _id: { $in: artistIds } })
-    .select('_id username avatarUrl').lean();
+    .select('_id username avatarUrl displayName').lean();
   const membershipQuery = userId
     ? TrackLike.find({ userId, trackId: { $in: trackIds } }).select('trackId -_id').lean()
     : null;
@@ -39,6 +40,7 @@ async function enrichTracks(tracks, userId, session) {
     {
       _id: String(artist._id),
       username: artist.username,
+      displayName: publicName(artist),
       avatarUrl: artist.avatarUrl ?? null,
     },
   ]));

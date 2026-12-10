@@ -5,6 +5,7 @@
   "artist": {
     "_id": "507f1f77bcf86cd799439012",
     "username": "demo_composer",
+    "displayName": "Demo Composer",
     "avatarUrl": null
   },
   "likedByMe": false,

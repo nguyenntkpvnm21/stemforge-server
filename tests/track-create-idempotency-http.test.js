@@ -30,7 +30,7 @@ test('HTTP keyed four-stem creation and replay preserve exact JSON, headers and 
   assert.equal(first.headers.get('idempotency-replayed'), 'false');
   assert.equal(first.body.data.stems.length, 4);
   assert.deepEqual(first.body.data.stems.map(s => s.name), ['Drums', 'Bass', 'Chords', 'Lead']);
-  assert.deepEqual(Object.keys(first.body.data.artist).sort(), ['_id', 'avatarUrl', 'username']);
+  assert.deepEqual(Object.keys(first.body.data.artist).sort(), ['_id', 'avatarUrl', 'displayName', 'username']);
   const replay = await post(Object.fromEntries(Object.entries(input).reverse()));
   assert.equal(replay.status, 201);
   assert.equal(replay.headers.get('idempotency-replayed'), 'true');

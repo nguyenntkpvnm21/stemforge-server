@@ -90,7 +90,7 @@ type StemInput = { name: string; audioUrl: string; duration: number; fileSize: n
 type Stem = StemInput & { stemId: string };
 type Track = {
   _id: string; artistId: string;
-  artist: { _id: string; username: string; avatarUrl: string | null } | null;
+  artist: { _id: string; username: string; displayName: string; avatarUrl: string | null } | null;
   likedByMe: boolean;
   title: string; genre: string; bpm: number; key: string;
   tags: string[]; coverImageUrl: string | null; description: string;
@@ -102,7 +102,7 @@ type Track = {
 | Fields | Current rules |
 | --- | --- |
 | `_id`, `artistId`, `stemId` | ObjectId strings: 24 hex characters. artistId is an owner ID, not a populated user. Stem has stemId, no separate _id. |
-| `artist`, `likedByMe` | Computed response fields on list/detail/POST/PATCH, not stored or accepted in inputs. Artist exposes exactly _id/username/avatarUrl; missing User gives null, pending frontend acceptance. likedByMe is current-user membership, false for guests. |
+| `artist`, `likedByMe` | Computed response fields on list/detail/POST/PATCH, not stored or accepted in inputs. Artist exposes exactly _id/username/displayName/avatarUrl; displayName uses the current profile name with username fallback; missing User gives null, pending frontend acceptance. likedByMe is current-user membership, false for guests. |
 | `title`, `genre`, `key`, stem `name` | Nonempty strings; trimmed when stored. No fixed Genre/Key/name enum or field-specific maximum length is currently imposed. |
 | `bpm`, stem `duration` | Positive finite JSON numbers; numeric strings rejected. Duration is seconds, decimals allowed. |
 | stem `fileSize` | Positive safe integer in bytes (at most Number.MAX_SAFE_INTEGER). |

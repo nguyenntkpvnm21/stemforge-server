@@ -17,7 +17,7 @@ async function finishUploads(f, slots, token) {
 async function verifyReadback(f, track, input, token) {
   assert.match(track._id, /^[a-f0-9]{24}$/);
   assert.equal(track.artistId, f.ownerId);
-  assert.deepEqual(track.artist, { _id: f.ownerId, username: 'Publish fixture', avatarUrl: null });
+  assert.deepEqual(track.artist, { _id: f.ownerId, username: 'Publish fixture', displayName: 'Publish fixture', avatarUrl: null });
   assert.equal(track.likedByMe, false);
   assert.equal(track.likesCount, 0);
   for (const [key, value] of Object.entries(input)) {

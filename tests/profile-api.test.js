@@ -63,7 +63,7 @@ test('owner sees public/private, everyone else sees public data and totals only,
  assert.deepEqual(f.seenFilters[2],f.seenFilters[3]);assert.deepEqual(f.seenFilters[2],{artistId:A});
  const other=await f.send('GET','/'+A+'/tracks',B);assert.equal(other.body.pagination.total,12);
  assert.equal(other.body.data.find(row=>row._id===id(101)).likedByMe,true);
- assert.deepEqual(Object.keys(other.body.data[0].artist).sort(),['_id','avatarUrl','username']);
+ assert.deepEqual(Object.keys(other.body.data[0].artist).sort(),['_id','avatarUrl','displayName','username']);
 });
 test('empty and beyond-last lists preserve scoped totals; no Tracks from other artists',async t=>{
  const f=await fixture(t);
