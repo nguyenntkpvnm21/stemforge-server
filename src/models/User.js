@@ -9,6 +9,9 @@ const userSchema = new mongoose.Schema(
       minlength: 2,
       maxlength: 50,
     },
+    displayName: { type: String, trim: true, maxlength: 80, select: false },
+    bio: { type: String, trim: true, maxlength: 280, select: false },
+    profileRevision: { type: Number, select: false, validate: value => value === undefined || (Number.isSafeInteger(value) && value >= 0) },
     email: {
       type: String,
       required: function () { return Boolean(this.googleSub); },
@@ -41,6 +44,9 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
     toJSON: {
       transform(doc, result) {
+        delete result.displayName;
+        delete result.bio;
+        delete result.profileRevision;
         delete result.passwordHash;
         delete result.__v;
         delete result.googleSub;
