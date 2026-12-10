@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Track = require('../models/Track');
 const TrackComment = require('../models/TrackComment');
 const User = require('../models/User');
+const publicName = require('../services/public-name');
 
 const PAGE_SIZE = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -17,13 +18,15 @@ function notFound() {
   return new CommentError(404, 'Track or comment not found.');
 }
 
-function commentResponse(comment, avatars) {
+function commentResponse(comment, authors) {
+  const author = authors.get(String(comment.authorId));
   return {
     id: String(comment._id),
     author: {
       id: String(comment.authorId),
       username: comment.authorName,
-      avatarUrl: avatars.get(String(comment.authorId)) ?? null,
+      displayName: publicName(author, comment.authorName),
+      avatarUrl: author?.avatarUrl ?? null,
     },
     body: comment.body,
     atSeconds: comment.atSeconds,
@@ -31,15 +34,15 @@ function commentResponse(comment, avatars) {
   };
 }
 
-// Read current public avatars once per page; never store profile images on comments.
+// Read current public names/avatars once per page; never copy profile edits into comments.
 async function commentResponses(comments, session) {
   if (comments.length === 0) return [];
   const ids = [...new Set(comments.map(comment => String(comment.authorId)))];
-  const query = User.find({ _id: { $in: ids } }).select('_id avatarUrl').lean();
+  const query = User.find({ _id: { $in: ids } }).select('_id username displayName avatarUrl').lean();
   if (session) query.session(session);
   const users = await query.exec();
-  const avatars = new Map(users.map(user => [String(user._id), user.avatarUrl ?? null]));
-  return comments.map(comment => commentResponse(comment, avatars));
+  const authors = new Map(users.map(user => [String(user._id), user]));
+  return comments.map(comment => commentResponse(comment, authors));
 }
 
 // The write on the parent conflicts with concurrent Track visibility changes and deletes,

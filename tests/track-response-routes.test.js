@@ -20,7 +20,7 @@ const secondId = '507f1f77bcf86cd799439022';
 const privateId = '507f1f77bcf86cd799439033';
 const foreignPublicId = '507f1f77bcf86cd799439044';
 const foreignPrivateId = '507f1f77bcf86cd799439055';
-const artist = { _id: ownerId, username: 'Composer', avatarUrl: null };
+const artist = { _id: ownerId, username: 'Composer', displayName: 'Composer stage name', avatarUrl: null };
 
 async function startServer(t, { likedIds = [], memberships, includeForeign = false, missingAuthor = false, expectedFilter = { isPublic: true } } = {}) {
   const records = [
@@ -45,7 +45,7 @@ async function startServer(t, { likedIds = [], memberships, includeForeign = fal
       select() { return this; }, lean() { return this; },
       session(value) { assert.equal(value, session); return this; },
       async exec() {
-        const authors = [artist, ...(includeForeign ? [{ _id: viewerId, username: 'Other composer', avatarUrl: null }] : [])];
+        const authors = [artist, ...(includeForeign ? [{ _id: viewerId, username: 'Other composer', displayName: 'Other stage name', avatarUrl: null }] : [])];
         return missingAuthor ? [] : authors.filter(author => filter._id.$in.includes(author._id))
           .map(author => ({ ...author, email: 'hidden@example.invalid', role: 'admin', passwordHash: 'test-only-hash' }));
       },
@@ -244,7 +244,7 @@ test('Swagger response and request schemas agree with the implemented contract',
   assert.equal(schemas.Track.properties.artist.nullable, true);
   assert.equal(schemas.Track.properties.artist.readOnly, true);
   assert.equal(schemas.Track.properties.artist.additionalProperties, false);
-  assert.deepEqual(Object.keys(schemas.Track.properties.artist.properties).sort(), ['_id', 'avatarUrl', 'username']);
+  assert.deepEqual(Object.keys(schemas.Track.properties.artist.properties).sort(), ['_id', 'avatarUrl', 'displayName', 'username']);
   assert.equal(schemas.Track.properties.likedByMe.readOnly, true);
   assert.equal(schemas.Track.properties.likedByMe.type, 'boolean');
   for (const field of ['artist', 'likedByMe']) {
@@ -393,7 +393,7 @@ test('mine includes own public/private Tracks, excludes other owners and batches
   response.json.data.forEach(track => {
     assert.equal(track.artistId, ownerId);
     assert.deepEqual(track.artist, artist);
-    assert.deepEqual(Object.keys(track.artist).sort(), ['_id', 'avatarUrl', 'username']);
+    assert.deepEqual(Object.keys(track.artist).sort(), ['_id', 'avatarUrl', 'displayName', 'username']);
   });
   assert.deepEqual(response.json.pagination, { page: 1, limit: 12, total: 3, totalPages: 1 });
   assert.equal(server.calls.authors.length, 1);
@@ -422,7 +422,7 @@ test('mine follows the second account identity and does not expose the first acc
   assert.equal(response.status, 200);
   assert.deepEqual(response.json.data.map(track => track._id), [foreignPrivateId, foreignPublicId]);
   assert.equal(response.json.pagination.total, 2);
-  response.json.data.forEach(track => assert.deepEqual(track.artist, { _id: viewerId, username: 'Other composer', avatarUrl: null }));
+  response.json.data.forEach(track => assert.deepEqual(track.artist, { _id: viewerId, username: 'Other composer', displayName: 'Other stage name', avatarUrl: null }));
 });
 
 test('mine account without Tracks returns zero total and skips all enrichment queries', async (t) => {

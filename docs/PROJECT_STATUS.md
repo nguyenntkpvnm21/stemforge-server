@@ -1,5 +1,24 @@
 # StemForge project status
 
+## Public author display names (December 11, 2026; local verification)
+
+Prepared from backend `0d32cca` and frontend `4464949` on
+`feature/public-display-names`. Track artist and comment author responses add the
+current profile displayName with username fallback. Existing content reflects
+profile changes on read; batched allowlists, access rules, Auth identity and
+immutable creation receipts are preserved. Frontend credits use that name across
+Explore, cards, detail, comments and Saved Mix sources, and profile save invalidates
+the Explore metadata cache. No migration, index, asset or dependency change.
+
+Actual checks: **891 backend automated tests**; **157 frontend automated tests**;
+frontend lint/build passed with the same 3 pre-existing warnings. Separately,
+**6 MongoDB 8.0.34 isolated replica-set/HTTP groups** and **4 Chrome local groups**
+with controlled API responses passed, including profile-edit cache refresh and
+360px rendering. The replica set, database connections, HTTP server and browser
+were closed and temporary database files removed. These layers are not added
+together. Production acceptance is pending at this checkpoint; historical
+checkpoints below are unchanged and the overall contract remains Draft.
+
 ## Profiles and mixer usability (December 10, 2026; pre-release checkpoint)
 
 Prepared on feature/profile-mixer-polish from backend 5e18e30 and frontend 98aee07. Optional-auth profiles expose a strict public allowlist; owner sees all own Tracks, guests/foreign accounts public-only with filtered totals. Owner can edit public display name, bio and HTTPS avatar using an atomic revision guard; username, existing Auth responses/sessions and indexes are preserved.
