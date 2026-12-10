@@ -46,6 +46,8 @@ async function startServer() {
     if (stopping) return;
     await verifyIdempotencyIndexes(mongoose.connection.db);
     if (stopping) return;
+    await require('./services/saved-mix-index.service').verifyReady(mongoose.connection.db);
+    if (stopping) return;
     realtime = attachTrackRealtime(server);
 
     console.log('TrackLike indexes ready.');

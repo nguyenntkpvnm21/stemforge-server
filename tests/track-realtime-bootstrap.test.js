@@ -14,6 +14,7 @@ function bootstrap(t) {
   const database = deferred();
   const index = deferred();
   const idempotency = deferred();
+  const savedMix = deferred();
   const calls = [];
   const process = new EventEmitter();
   process.env = {};
@@ -32,6 +33,7 @@ function bootstrap(t) {
     './services/track-idempotency-index.service': { verifyReady: () => {
       calls.push('idempotency'); return idempotency.promise;
     } },
+    './services/saved-mix-index.service': { verifyReady: () => { calls.push('savedMix'); return savedMix.promise; } },
     './realtime/track-realtime': { attachTrackRealtime: () => {
       calls.push('attach');
       return { close: async () => { calls.push('realtime.close'); } };
@@ -45,7 +47,7 @@ function bootstrap(t) {
     setTimeout(fn, ms) { const timer = setTimeout(fn, ms); timers.add(timer); return timer; },
     clearTimeout,
   });
-  return { calls, database, index, idempotency, process };
+  return { calls, database, index, idempotency, savedMix, process };
 }
 
 test('bootstrap attaches Socket.IO only after DB/index readiness; shutdown drains before DB disconnect once', async t => {
@@ -56,17 +58,20 @@ test('bootstrap attaches Socket.IO only after DB/index readiness; shutdown drain
   f.index.resolve(); await tick();
   assert.deepEqual(f.calls, ['index', 'idempotency']);
   f.idempotency.resolve(); await tick();
-  assert.deepEqual(f.calls, ['index', 'idempotency', 'attach', 'listen']);
+  assert.deepEqual(f.calls, ['index', 'idempotency', 'savedMix']);
+  f.savedMix.resolve(); await tick();
+  assert.deepEqual(f.calls, ['index', 'idempotency', 'savedMix', 'attach', 'listen']);
   f.process.emit('SIGTERM'); f.process.emit('SIGINT'); await tick();
-  assert.deepEqual(f.calls, ['index', 'idempotency', 'attach', 'listen', 'realtime.close', 'db.disconnect']);
+  assert.deepEqual(f.calls, ['index', 'idempotency', 'savedMix', 'attach', 'listen', 'realtime.close', 'db.disconnect']);
 });
 
-for (const stage of ['database', 'index', 'idempotency']) test(`shutdown during ${stage} startup cannot start a late HTTP listener`, async t => {
+for (const stage of ['database', 'index', 'idempotency', 'savedMix']) test(`shutdown during ${stage} startup cannot start a late HTTP listener`, async t => {
   const f = bootstrap(t);
   if (stage !== 'database') { f.database.resolve(); await tick(); }
-  if (stage === 'idempotency') { f.index.resolve(); await tick(); }
+  if (['idempotency', 'savedMix'].includes(stage)) { f.index.resolve(); await tick(); }
+  if (stage === 'savedMix') { f.idempotency.resolve(); await tick(); }
   f.process.emit('SIGTERM'); await tick();
-  f.database.resolve(); f.index.resolve(); f.idempotency.resolve(); await tick();
+  f.database.resolve(); f.index.resolve(); f.idempotency.resolve(); f.savedMix.resolve(); await tick();
   assert.equal(f.calls.includes('listen'), false);
   assert.equal(f.calls.includes('attach'), false);
   assert.equal(f.calls.filter(call => call === 'db.disconnect').length, 1);
@@ -90,4 +95,12 @@ test('readiness rejection after shutdown does not listen, disconnect twice or re
   assert.equal(f.calls.includes('listen'), false);
   assert.equal(f.calls.filter(call => call === 'db.disconnect').length, 1);
   assert.equal(f.calls.includes('exit:1'), false);
+});
+
+test('missing Saved Mix indexes fail startup before HTTP/Socket.IO accepts requests', async t => {
+  const f = bootstrap(t);
+  f.database.resolve(); f.index.resolve(); f.idempotency.resolve(); await tick();
+  f.savedMix.reject(new Error('Saved Mix indexes missing')); await tick();
+  assert.equal(f.calls.includes('listen'), false); assert.equal(f.calls.includes('attach'), false);
+  assert.ok(f.calls.includes('db.disconnect')); assert.ok(f.calls.includes('exit:1'));
 });
