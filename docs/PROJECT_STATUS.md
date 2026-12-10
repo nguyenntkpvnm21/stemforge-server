@@ -1,5 +1,33 @@
 # StemForge project status
 
+## Saved Mixes / My Mixes (December 10, 2026; local only)
+
+Private saved mixer configurations are implemented on feature/saved-mixes from
+backend origin/dev 736f178 and frontend origin/dev e509b05. The new authenticated
+/api/mixes endpoints store name, source/stem IDs, master/channel gain, mute/solo
+and loop settings; My mixes lists, opens, renames, updates and deletes them.
+No public Mix publishing, audio export or Cloudinary lifecycle change is included.
+Current source visibility is enforced; private/deleted foreign source metadata is
+redacted. Reopening loads paused. Existing Share Mix/playback remain separate.
+
+Actual backend npm test passed **856 tests** (including 39 Saved Mix tests and
+2 additional bootstrap checks); frontend explicit suites passed **113 tests**
+(including 20 Saved Mix tests). Lint/build passed with the same 3 existing
+frontend warnings. The isolated MongoDB 8.0.34 single-node replica set/HTTP proof
+passed **10 groups**. Separate Chrome local/API/mocked-race verification passed
+**6 groups**, with **2 focused reconciliation groups** in a separate run.
+These layers are not added to an automated-test total. Temporary environment
+cleanup is recorded in the local proof result; no shared DB or assets were used.
+
+Three additive SavedMix indexes and fail-closed startup readiness are explicit
+deployment prerequisites. Provisioning CLI is dry-run by default. Release preparation on December 10
+provisioned the collection/three indexes against the verified project database;
+repeat apply was a no-op. Protected accounts/Tracks, existing collection counts
+and previous indexes were unchanged. Render/Vercel acceptance remains pending. Details, actual contract,
+retry/tombstone limitations and release order: [SAVED_MIXES.md](SAVED_MIXES.md).
+The overall contract remains Draft. Historical checkpoints below are unchanged.
+
+
 ## Username/password correction (December 9, 2026, local)
 
 Ordinary Register/Login now use username and password, with no email field. Google is a separate option. New names use a lowercase unique usernameKey, while existing unique password names remain usable through a literal case-insensitive legacy lookup. Ambiguous legacy names return 409. Legacy email API callers remain compatible. Google linking for a username-only account requires its current password and preserves User ID and resources.
