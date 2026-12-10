@@ -1,5 +1,30 @@
 # StemForge Server
 
+## Private Save Mix / My Mixes (local, not deployed)
+
+Open an accessible Track while signed in, wait for all stems, adjust channel/master
+volume, mute/solo and an optional A-B loop, then choose **Save mix**. **My mixes**
+in the account header supports reopening, renaming and deleting private settings;
+a saved mix can also be updated from the mixer. Playback resumes paused. Source
+Track/audio and existing Share Mix are preserved.
+
+Authenticated API: POST /api/mixes, GET /api/mixes/mine, and
+GET/PATCH/DELETE /api/mixes/:mixId. Settings contain stem IDs and mixer state only,
+never audio URLs. Create uses an account-scoped request UUID for retries;
+revision guards prevent stale updates/deletes. Current source access is checked
+again on reads and opens; unavailable sources are redacted.
+
+New collection/indexes must be explicitly provisioned before server deployment:
+run node scripts/ensure-saved-mix-indexes.js --dry-run, reviewed --apply, then
+--dry-run again. Startup fails closed if Saved Mix indexes are not ready.
+The new SavedMix collection and all three indexes were provisioned and verified
+on December 10, 2026. Repeat apply created no extra indexes; existing data/indexes
+were preserved. Render/Vercel feature acceptance is still pending at this checkpoint.
+
+See [Saved Mix contract, verification and release steps](docs/SAVED_MIXES.md).
+Run npm run test:saved-mixes or npm test (suite included once in test:ci).
+
+
 Backend API for the StemForge group project, built with Node.js,
 Express, Mongoose, and MongoDB Atlas.
 
