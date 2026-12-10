@@ -1,5 +1,17 @@
 # StemForge Server
 
+## Public author names
+
+Track `artist` and comment `author` responses include the current profile
+`displayName` (trimmed, falling back to username). User lookups remain batched and
+allowlisted; no profile name is copied into Track/comment persistence. Existing
+comments reflect later profile edits when read again. Missing comment authors keep
+the historical username; missing Track authors remain null. Sign-in usernames,
+permissions and immutable creation receipts are unchanged. Older receipt snapshots
+can omit the additive field; clients must retain a username fallback. The overall
+contract remains Draft.
+
+
 ## Profiles (implementation checkpoint, December 10, 2026)
 
 Public creator profiles and owner-only edits use GET /api/users/:id, GET /api/users/:id/tracks and PATCH /api/users/me. Visibility is applied before pagination/count; usernames and sign-in methods are unchanged. No new indexes or environment variables. See [profiles and mixer handoff](docs/PROFILES_AND_MIXER.md) for limits, verification and release steps.

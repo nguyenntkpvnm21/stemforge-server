@@ -10,11 +10,11 @@ const sample = require('./fixtures/track-contract-draft.json');
 const viewerId = '507f1f77bcf86cd799439099';
 const author = {
   _id: new mongoose.Types.ObjectId(sample.artistId),
-  username: 'Composer', avatarUrl: null,
+  username: 'Composer', displayName: '  Stage Composer  ', avatarUrl: null,
   email: 'private@example.invalid', passwordHash: 'test-only-hash',
   role: 'admin', createdAt: new Date(), updatedAt: new Date(), __v: 7,
 };
-const publicArtist = { _id: sample.artistId, username: 'Composer', avatarUrl: null };
+const publicArtist = { _id: sample.artistId, username: 'Composer', displayName: 'Stage Composer', avatarUrl: null };
 
 function mockQuery(t, model, result, error) {
   const calls = { selects: [], sessions: [], lean: 0, exec: 0 };
@@ -69,10 +69,10 @@ test('guest gets allowlisted artist and false without a membership lookup', asyn
 
   assert.deepEqual(data, { ...sample, artist: publicArtist, likedByMe: false });
   assert.deepEqual(track, before);
-  assert.deepEqual(artists.calls.selects, ['_id username avatarUrl']);
+  assert.deepEqual(artists.calls.selects, ['_id username avatarUrl displayName']);
   assert.equal(artists.calls.lean, 1);
   assert.equal(likes.find.mock.calls.length, 0);
-  assert.deepEqual(Object.keys(data.artist).sort(), ['_id', 'avatarUrl', 'username']);
+  assert.deepEqual(Object.keys(data.artist).sort(), ['_id', 'avatarUrl', 'displayName', 'username']);
 });
 
 test('membership belongs to the viewer; nonzero global count does not imply likedByMe', async (t) => {
@@ -133,7 +133,7 @@ test('missing author produces null and preserves the Track ID, owner, and Like s
 });
 
 test('absent avatar is represented as null without exposing extra author fields', async (t) => {
-  mockQuery(t, User, [{ _id: sample.artistId, username: 'Composer', email: author.email }]);
+  mockQuery(t, User, [{ _id: sample.artistId, username: 'Composer', displayName: author.displayName, email: author.email }]);
   const [data] = await enrichTracks([sample]);
   assert.deepEqual(data.artist, publicArtist);
 });
@@ -158,3 +158,24 @@ for (const failingQuery of ['author', 'membership']) {
     await assert.rejects(enrichTracks([sample], viewerId), value => value === error);
   });
 }
+
+test('legacy, unset and cleared display names fall back to username without changing identity', async t => {
+  const user = { ...author };
+  mockQuery(t, User, () => [user]);
+  for (const value of [undefined, null, '', '   ']) {
+    user.displayName = value;
+    const [track] = await enrichTracks([sample]);
+    assert.equal(track.artist.displayName, 'Composer');
+    assert.equal(track.artist.username, 'Composer');
+    assert.equal(track.artist._id, sample.artistId);
+  }
+});
+test('existing Track reads use the current profile name rather than persisting it in Track', async t => {
+  const user = { ...author, displayName: 'Original stage name' };
+  mockQuery(t, User, () => [user]);
+  const original = structuredClone(sample);
+  assert.equal((await enrichTracks([original]))[0].artist.displayName, 'Original stage name');
+  user.displayName = 'Updated stage name';
+  assert.equal((await enrichTracks([original]))[0].artist.displayName, 'Updated stage name');
+  assert.deepEqual(original, sample);
+});

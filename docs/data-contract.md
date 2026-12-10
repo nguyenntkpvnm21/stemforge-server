@@ -27,7 +27,7 @@ multi-upload request design, or partial-upload cleanup decisions.
 | Field | JSON type | Contract |
 | --- | --- | --- |
 | _id, artistId | string | Track and owner ObjectId strings; artistId remains an ID, not a populated object. |
-| artist | object or null | Response only: exactly _id (ObjectId string), username (string), avatarUrl (string or null). No email, role, passwordHash, timestamps, or other User fields. |
+| artist | object or null | Response only: exactly _id (ObjectId string), username (string), displayName (string), avatarUrl (string or null). No email, role, passwordHash, timestamps, or other User fields. |
 | likedByMe | boolean | Response only: current account's Like membership, always false for guests. Not inferred from global likesCount. |
 | title, genre, key | string | Nonempty; trimmed when stored. No fixed genre/key enum. |
 | bpm | number | Positive finite number, not a numeric string. |
@@ -49,6 +49,17 @@ a User, an otherwise accessible Track still returns 200 with artist=null, origin
 artistId preserved, and likedByMe computed normally. Lists retain that Track and
 their pagination totals. Frontend must handle null, for example a generic missing-
 author label/avatar. A database lookup error is an error response, not artist=null.
+
+## Public names (backend addition requested December 11, 2026)
+
+Render author credits from artist.displayName, falling back to artist.username for
+older responses. displayName uses the current edited profile name and falls back
+to username when unset. Username keeps its sign-in meaning. Comment responses use
+the same convention in author.displayName; a missing User retains the historical
+comment name and a null avatar. No displayName is stored on Track/Comment or
+accepted as their author input. Existing 24-hour Track creation receipts remain
+immutable, including older receipts without this additive field. This addition
+does not constitute overall contract approval; the contract remains Draft.
 
 ## Responses and input allowlists
 

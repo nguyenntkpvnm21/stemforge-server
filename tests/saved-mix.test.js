@@ -57,7 +57,7 @@ async function fixture(t, config = {}) {
     return q;
   };
   t.mock.method(User, 'findById', async owner => [A, B].includes(String(owner)) ? { _id: String(owner), username: 'Fixture user' } : null);
-  t.mock.method(User, 'find', () => { calls.authors++; return query(() => [{ _id: A, username: 'A', avatarUrl: null, email: 'hidden', passwordHash: 'hidden' }, { _id: B, username: 'B', avatarUrl: null }]); });
+  t.mock.method(User, 'find', () => { calls.authors++; return query(() => [{ _id: A, username: 'A', avatarUrl: null, email: 'hidden', passwordHash: 'hidden' }, { _id: B, username: 'B', displayName: 'Mix Creator B', avatarUrl: null }]); });
   t.mock.method(TrackLike, 'find', () => query(() => []));
   t.mock.method(Track, 'find', filter => { calls.source++; return query(() => {
     if (config.failEnrich) throw new Error('Internal enrichment diagnostic');
@@ -117,7 +117,7 @@ test('POST stores only settings, returns public author fields and replays the sa
   const f = await fixture(t);
   const first = await f.send('POST', '', A, body());
   assert.equal(first.status, 201); assert.equal(first.headers.get('idempotency-replayed'), 'false');
-  assert.equal(first.body.data.revision, 1); assert.equal(first.body.data.source.artist.username, 'B');
+  assert.equal(first.body.data.revision, 1); assert.equal(first.body.data.source.artist.username, 'B'); assert.equal(first.body.data.source.artist.displayName, 'Mix Creator B');
   const serialized = JSON.stringify(first.body);
   for (const field of ['passwordHash', 'email', 'requestHash', 'requestId', 'audioUrl', 'ownerId']) assert.equal(serialized.includes(field), false);
   const retry = await f.send('POST', '', A, body({ title: ' My private mix ', snapshot: { ...snapshot(), stems: snapshot().stems.reverse() } }));
