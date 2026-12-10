@@ -1442,6 +1442,23 @@ const commentRateLimit = rateLimit({
 
 /**
  * @openapi
+ * components:
+ *   schemas:
+ *     TrackComment:
+ *       type: object
+ *       required: [id, author, body, atSeconds, createdAt]
+ *       properties:
+ *         id: { type: string }
+ *         author:
+ *           type: object
+ *           required: [id, username, avatarUrl]
+ *           properties:
+ *             id: { type: string }
+ *             username: { type: string }
+ *             avatarUrl: { type: string, nullable: true }
+ *         body: { type: string }
+ *         atSeconds: { type: integer, nullable: true }
+ *         createdAt: { type: string, format: date-time }
  * /api/tracks/{trackId}/comments:
  *   parameters:
  *     - { in: path, name: trackId, required: true, schema: { type: string } }
@@ -1455,7 +1472,16 @@ const commentRateLimit = rateLimit({
  *         schema: { type: string }
  *     responses:
  *       '200':
- *         description: Up to 20 comments with id, author, body, atSeconds and createdAt, plus a nullable nextCursor.
+ *         description: Up to 20 comments with id, author, body, atSeconds and createdAt, plus a nullable nextCursor. Author includes id, username and current avatarUrl (null for an unset avatar or missing User). Only public author fields are returned.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items: { $ref: '#/components/schemas/TrackComment' }
+ *                 nextCursor: { type: string, nullable: true }
  *       '400': { description: Invalid Track ID or cursor. }
  *       '404': { description: Track is missing or private. }
  *   post:
@@ -1475,8 +1501,22 @@ const commentRateLimit = rateLimit({
  *               atSeconds: { type: integer, minimum: 0, nullable: true }
  *               requestId: { type: string, format: uuid, description: Reuse the same UUID when retrying this post. }
  *     responses:
- *       '200': { description: Existing comment replayed. }
- *       '201': { description: Comment posted. }
+ *       '200':
+ *         description: Existing comment replayed with the author's current avatar.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/TrackComment' }
+ *       '201':
+ *         description: Comment posted with public author details.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/TrackComment' }
  *       '400': { description: Invalid Track ID, comment or timestamp. }
  *       '401': { description: Authentication required. }
  *       '404': { description: Track is missing or private. }

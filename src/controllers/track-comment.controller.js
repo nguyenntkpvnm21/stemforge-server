@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Track = require('../models/Track');
 const TrackComment = require('../models/TrackComment');
+const User = require('../models/User');
 
 const PAGE_SIZE = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -16,14 +17,29 @@ function notFound() {
   return new CommentError(404, 'Track or comment not found.');
 }
 
-function commentResponse(comment) {
+function commentResponse(comment, avatars) {
   return {
     id: String(comment._id),
-    author: { id: String(comment.authorId), username: comment.authorName },
+    author: {
+      id: String(comment.authorId),
+      username: comment.authorName,
+      avatarUrl: avatars.get(String(comment.authorId)) ?? null,
+    },
     body: comment.body,
     atSeconds: comment.atSeconds,
     createdAt: comment.createdAt,
   };
+}
+
+// Read current public avatars once per page; never store profile images on comments.
+async function commentResponses(comments, session) {
+  if (comments.length === 0) return [];
+  const ids = [...new Set(comments.map(comment => String(comment.authorId)))];
+  const query = User.find({ _id: { $in: ids } }).select('_id avatarUrl').lean();
+  if (session) query.session(session);
+  const users = await query.exec();
+  const avatars = new Map(users.map(user => [String(user._id), user.avatarUrl ?? null]));
+  return comments.map(comment => commentResponse(comment, avatars));
 }
 
 // The write on the parent conflicts with concurrent Track visibility changes and deletes,
@@ -73,7 +89,7 @@ const listComments = commentRoute(async (req, res) => {
   if (!await Track.exists({ _id: trackId, isPublic: true })) throw notFound();
   const page = comments.slice(0, PAGE_SIZE);
   return res.json({
-    data: page.map(commentResponse),
+    data: await commentResponses(page),
     nextCursor: comments.length > PAGE_SIZE ? String(page.at(-1)._id) : null,
   });
 });
@@ -99,7 +115,7 @@ const createComment = commentRoute(async (req, res) => {
       if (existing.body !== text || existing.atSeconds !== atSeconds) {
         throw new CommentError(409, 'This request ID is already used for a different comment.');
       }
-      return { comment: existing, status: 200 };
+      return { data: (await commentResponses([existing], session))[0], status: 200 };
     }
 
     if (atSeconds !== null && !track.stems.some((stem) => stem.duration >= atSeconds)) {
@@ -109,10 +125,10 @@ const createComment = commentRoute(async (req, res) => {
     const [comment] = await TrackComment.create([{
       ...key, authorName: req.user.username, body: text, atSeconds,
     }], { session });
-    return { comment, status: 201 };
+    return { data: (await commentResponses([comment], session))[0], status: 201 };
   });
 
-  return res.status(result.status).json({ data: commentResponse(result.comment) });
+  return res.status(result.status).json({ data: result.data });
 });
 
 const deleteComment = commentRoute(async (req, res) => {
