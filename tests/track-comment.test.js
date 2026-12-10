@@ -21,6 +21,9 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
   const session = {};
   const comments = [];
   const users = { [ALICE]: 'Alice', [BOB]: 'Bob' };
+  const profiles = new Map([[ALICE, { _id: ALICE, avatarUrl: 'https://example.invalid/alice.png', email: 'private@example.invalid', passwordHash: 'private-hash' }], [BOB, { _id: BOB, avatarUrl: null }]]);
+  const avatarReads = [];
+  let avatarFailure = false;
   const query = (result) => ({
     select() { return this; },
     session(value) { assert.equal(value, session); return this; },
@@ -30,7 +33,27 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
   const isPublic = ({ _id, isPublic }) => _id === TRACK && isPublic === true;
 
   t.mock.method(User, 'findById', async (id) => ({ _id: id, username: users[id] }));
-  t.mock.method(mongoose.connection, 'transaction', async (operation) => operation(session));
+  t.mock.method(User, 'find', (filter) => {
+    assert.deepEqual(Object.keys(filter), ['_id']);
+    const ids = filter._id.$in;
+    assert.equal(new Set(ids).size, ids.length);
+    const read = { ids, session: null };
+    avatarReads.push(read);
+    return {
+      select(fields) { assert.equal(fields, '_id avatarUrl'); return this; },
+      lean() { return this; },
+      session(value) { assert.equal(value, session); read.session = value; return this; },
+      async exec() {
+        if (avatarFailure) throw new Error('Private avatar query detail');
+        return ids.map(id => profiles.get(id)).filter(Boolean);
+      },
+    };
+  });
+  t.mock.method(mongoose.connection, 'transaction', async (operation) => {
+    const before = comments.slice();
+    try { return await operation(session); }
+    catch (error) { comments.splice(0, comments.length, ...before); throw error; }
+  });
   t.mock.method(Track, 'findOneAndUpdate', (filter, update, options) => {
     assert.equal(options.session, session);
     assert.deepEqual(update, { $inc: { __v: 1 } });
@@ -86,9 +109,10 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
   assert.equal(post.status, 201);
   const saved = (await post.json()).data;
   assert.deepEqual(saved, {
-    id: comments[0]._id, author: { id: ALICE, username: 'Alice' },
+    id: comments[0]._id, author: { id: ALICE, username: 'Alice', avatarUrl: profiles.get(ALICE).avatarUrl },
     body: 'Solo here', atSeconds: 30, createdAt: comments[0].createdAt.toISOString(),
   });
+  assert.equal(avatarReads.at(-1).session, session, 'POST enrichment shares the write transaction');
   assert.equal((await call(TRACK, { method: 'POST', user: ALICE, body: data })).status, 200);
   assert.equal(comments.length, 1);
   assert.equal((await call(TRACK, {
@@ -106,6 +130,58 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
   assert.equal(first.nextCursor, first.data[19].id);
   const older = await (await call(TRACK, { suffix: `?before=${first.nextCursor}` })).json();
   assert.deepEqual(older, { data: [saved], nextCursor: null });
+  await t.test('comment page enriches distinct authors once and exposes only public author fields', async () => {
+    const last = comments.at(-1);
+    const previous = { authorId: last.authorId, authorName: last.authorName };
+    Object.assign(last, { authorId: BOB, authorName: 'Bob' });
+    try {
+      const count = avatarReads.length;
+      const page = await (await call(TRACK)).json();
+      assert.equal(avatarReads.length, count + 1);
+      assert.deepEqual(new Set(avatarReads.at(-1).ids), new Set([ALICE, BOB]));
+      assert.equal(avatarReads.at(-1).session, null);
+      assert.equal(page.data[0].author.avatarUrl, null);
+      const alice = page.data.find(row => row.author.id === ALICE).author;
+      assert.deepEqual(Object.keys(alice).sort(), ['avatarUrl', 'id', 'username']);
+      assert.equal(alice.avatarUrl, profiles.get(ALICE).avatarUrl);
+    } finally { Object.assign(last, previous); }
+  });
+  await t.test('existing comments and a replay use the current avatar without changing stored comments', async () => {
+    const stored = JSON.stringify(comments);
+    profiles.get(ALICE).avatarUrl = 'https://example.invalid/alice-updated.png';
+    const page = await (await call(TRACK)).json();
+    assert.equal(page.data[0].author.avatarUrl, profiles.get(ALICE).avatarUrl);
+    const replay = await call(TRACK, { method: 'POST', user: ALICE, body: data });
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).data.author.avatarUrl, profiles.get(ALICE).avatarUrl);
+    assert.equal(avatarReads.at(-1).session, session);
+    assert.equal(JSON.stringify(comments), stored);
+    assert.equal('avatarUrl' in comments[0], false);
+  });
+  await t.test('missing author keeps the historical name and ID with a null avatar', async () => {
+    const profile = profiles.get(ALICE); profiles.delete(ALICE);
+    try {
+      const page = await (await call(TRACK)).json();
+      assert.deepEqual(page.data[0].author, { id: ALICE, username: 'Alice', avatarUrl: null });
+    } finally { profiles.set(ALICE, profile); }
+  });
+  await t.test('avatar query errors remain server errors and a POST rolls back', async () => {
+    const before = comments.length; avatarFailure = true;
+    try {
+      for (const options of [{}, { method: 'POST', user: ALICE, body: { body: 'Rollback avatar enrichment', requestId: randomUUID() } }]) {
+        const response = await call(TRACK, options);
+        assert.equal(response.status, 500);
+        const json = await response.json();
+        assert.equal(JSON.stringify(json).includes('Private avatar query detail'), false);
+        assert.equal(comments.length, before);
+      }
+    } finally { avatarFailure = false; }
+  });
+  await t.test('a private thread never queries author metadata', async () => {
+    const before = avatarReads.length;
+    assert.equal((await call(PRIVATE)).status, 404);
+    assert.equal(avatarReads.length, before);
+  });
   assert.equal((await call(TRACK, { method: 'DELETE', user: BOB, suffix: `/${saved.id}` })).status, 404);
   assert.equal((await call(TRACK, { method: 'DELETE', user: ALICE, suffix: `/${saved.id}` })).status, 204);
   assert.equal(comments.some((comment) => comment._id === saved.id), false);
