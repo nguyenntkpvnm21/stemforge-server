@@ -496,7 +496,7 @@ details or stack traces.
 The models implement the proposed Track/Stem contract while teammate
 review is pending.
 
-A Track embeds 1–4 Stem subdocuments and preserves their array order.
+A Track embeds 1Ã¢â‚¬â€œ4 Stem subdocuments and preserves their array order.
 Each stem has a stable ObjectId stored as `stemId`. A new ID is generated
 when one is not supplied, and duplicate stem IDs within a track are rejected.
 
@@ -1027,7 +1027,7 @@ Required fields:
 - `title`, `genre`, and `key`: non-empty strings.
 - `bpm`: positive finite number.
 - `isPublic` and `isDownloadable`: explicit booleans.
-- `stems`: an array containing 1–4 stem objects.
+- `stems`: an array containing 1Ã¢â‚¬â€œ4 stem objects.
 
 Each stem requires:
 - `name`: non-empty string.
@@ -1298,3 +1298,22 @@ transaction retry/rollback/publish failure. Existing regression commands remain
 ## Optional Google sign-in and password recovery
 
 Prepared locally with username/password registration and login, a separate Google button, explicit same-account linking and one-time 15-minute recovery links for linked accounts. An index migration is required before enabling email-free signup. Google and SMTP require deployment configuration and real-provider acceptance. See [Auth setup and verification](docs/AUTH_GOOGLE_RECOVERY.md). Existing password login remains supported.
+
+
+## Listening insights (local review, not deployed)
+
+Optional client analytics is implemented for authenticated, audible mixer playback;
+automatic Explore previews and owner self-plays are excluded. One qualified listen
+per account/Track/UTC day feeds public seven-day charts and an owner-only 7/30-day
+Creator Dashboard. Existing playback, Track responses and assets are unchanged.
+Run `npm run test:insights`; isolated MongoDB/UI review and the explicit six-index
+provision/release prerequisite are in [LISTENING_INSIGHTS.md](docs/LISTENING_INSIGHTS.md).
+No shared index has been provisioned and deployment awaits user acceptance.
+
+Listening insights local follow-up: numeric daily comparisons, distinct listeners,
+owner Track drilldown, performance search/sort and CSV; public Most listened/Rising
+charts with literal title/genre filters and comparable rank movement. See
+[the local contract and evidence](docs/LISTENING_INSIGHTS.md). This remains local
+acceptance only, with no shared index provision or deployment. MongoDB 5+ window
+aggregation is required (verified with 8.0.34); today is partial and no production
+history is fabricated.

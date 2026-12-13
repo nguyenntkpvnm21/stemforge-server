@@ -30,6 +30,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', require('./routes/profile.routes'));
 app.use('/api/tracks', trackRoutes);
+app.use('/api/insights', require('./routes/insights.routes'));
 app.use('/api/mixes', require('./routes/mix.routes'));
 app.use('/api/uploads', uploadRoutes);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
