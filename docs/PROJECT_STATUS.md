@@ -1,5 +1,30 @@
 # StemForge project status
 
+## Listening insights / Creator Dashboard (December 13, 2026; local review only)
+
+Implemented on separate feature/listening-insights worktrees from backend 20af71d
+and frontend f0ca14d. Signed-in audible mixer listening qualifies at 30 seconds
+(or 80% for shorter Tracks), capped to one account/Track/UTC-day contribution.
+Automatic Explore previews, ambience and owner plays are excluded. New public
+7-day charts and private 7/30-day creator statistics preserve current visibility,
+Track response context and existing playback. Dashboard adds numeric daily/prior-period
+charts, distinct/returning listeners, owner Track drilldown, performance sorting,
+public sharing actions and a daily CSV. Listener charts add popular/rising views,
+literal title/genre filters and comparable rank movement. No completion/skip or
+attribution metric is invented. Backend additions include two new
+collections and six explicitly provisioned indexes; none was applied to a shared DB.
+
+Actual enhanced-source evidence: 943 backend automated tests; 179 frontend automated tests;
+lint/build with the same 3 existing warnings. Separate 11 MongoDB 8.0.34 isolated
+replica-set/HTTP groups passed with standalone teardown. Chrome controlled-API
+checks and a native Web Audio -> local HTTP -> MongoDB elapsed-time qualification
+are separate evidence, not extra automated tests. The interactive local acceptance
+environment is intentionally kept running with synthetic history until the user
+stops it. No commit/push, deployment, production mutation, shared index or
+Cloudinary change. See [LISTENING_INSIGHTS.md](LISTENING_INSIGHTS.md) for actual
+contract, limits, reproduction and the pending release prerequisite. Historical
+checkpoints below remain unchanged; the overall contract is still Draft.
+
 ## Public author display names (December 11, 2026; local verification)
 
 Prepared from backend `0d32cca` and frontend `4464949` on
@@ -1362,7 +1387,7 @@ No Render requests, Cloudinary assets, or production fault injection were used.
 | Check | Actual result |
 | --- | --- |
 | Fixture setup | Registered two marked users, validated tokens with /auth/me, and created nine Tracks over HTTP with HTTPS audio placeholders. |
-| Literal/case/accent search | An entire title containing brackets, plus, parentheses, anchors, pipe, and backslash matched literally. Uppercase queries matched; Cafe did not match Café, while CAFÉ did. Regex wildcard text did not expand matches. |
+| Literal/case/accent search | An entire title containing brackets, plus, parentheses, anchors, pipe, and backslash matched literally. Uppercase queries matched; Cafe did not match CafÃƒÂ©, while CAFÃƒâ€° did. Regex wildcard text did not expand matches. |
 | Genre/key | Trimmed, case-insensitive exact matches worked for Electro (Live) and A+; similar longer genres/keys were excluded. |
 | BPM | Inclusive endpoints, fractional 130.5, one-sided ranges, and equal bounds returned exactly the expected fixture IDs and totals. |
 | AND | Title/genre/key/BPM combined correctly. Deliberately conflicting conditions yielded data=[]/total=0/totalPages=0. |
