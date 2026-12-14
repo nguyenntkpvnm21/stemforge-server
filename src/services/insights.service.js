@@ -14,8 +14,9 @@ const union = input => ({ $reduce: { input, initialValue: [], in: { $setUnion: [
 const key = date => date.toISOString().slice(0, 10);
 const change = (current, previous) => ({ delta: current - previous, percent: previous ? Math.round((current - previous) / previous * 100) : null });
 
-async function charts({ page, limit, filter = { isPublic: true }, view = 'popular' }, userId, now = new Date()) {
-  const range = period(7, now), previousStart = new Date(+range.start - 7 * DAY);
+async function charts({ page, limit, filter = { isPublic: true }, view = 'popular', days = 30 }, userId, now = new Date()) {
+  if (![7,30].includes(days)) throw new InsightsError(400, 'Charts accepts days=7 or 30.');
+  const range = period(days, now), previousStart = new Date(+range.start - days * DAY);
   const trackFilter = Object.fromEntries(Object.entries(filter).map(([field, value]) => ['track.' + field, value]));
   const [result] = await Listen.aggregate([
     { $match: { qualifiedAt: { $gte: previousStart, $lte: now } } },

@@ -26,13 +26,14 @@ router.post('/sessions/:sessionId/heartbeat', authenticate, limited(120), wrap(a
   return res.json({data:await listening.heartbeat(req.user._id,req.params.sessionId,req.body)});
 }));
 router.get('/charts',optionalAuth,wrap(async(req,res)=>{
-  if(Object.keys(req.query).some(key=>!['page','limit','q','genre','view'].includes(key)) ||
-    (req.query.view!==undefined&&!['popular','rising'].includes(req.query.view)))return res.status(400).json({message:'Charts accepts page, limit, literal q/genre and view=popular or rising.'});
+  if(Object.keys(req.query).some(key=>!['page','limit','q','genre','view','days'].includes(key)) ||
+    (req.query.days!==undefined&&!['7','30'].includes(req.query.days)) ||
+    (req.query.view!==undefined&&!['popular','rising'].includes(req.query.view)))return res.status(400).json({message:'Charts accepts page, limit, literal q/genre, days=7 or 30 and view=popular or rising.'});
   const page=pagination(Object.fromEntries(Object.entries(req.query).filter(([key])=>['page','limit'].includes(key))));
   if(page.error)return res.status(400).json({message:page.error});
   const filters=parseTrackListFilters(Object.fromEntries(Object.entries(req.query).filter(([key])=>['q','genre'].includes(key))));
   if(filters.error)return res.status(400).json({message:filters.error});
-  return res.json(await insights.charts({...page,filter:filters.filter,view:req.query.view??'popular'},req.user?._id));
+  return res.json(await insights.charts({...page,filter:filters.filter,view:req.query.view??'popular',days:+(req.query.days??30)},req.user?._id));
 }));
 router.get('/mine',authenticate,wrap(async(req,res)=>{
   if(Object.keys(req.query).some(key=>!['days','trackId'].includes(key)) ||
@@ -190,8 +191,8 @@ module.exports=router;
  *   },
  *   "/api/insights/charts": {
  *     "get": {
- *       "summary": "Public Tracks ranked by qualified listens in seven UTC calendar days",
- *       "description": "Current public Tracks over seven UTC dates. Optional literal title/genre filters apply to data, total and both popularity ranks. view=rising requires at least 3 listens, 2 distinct accounts and positive absolute growth. Movement compares popularity ranks, not Rising positions. Returns {data:[{rank,listens,previousListens,listeners,popularRank,previousRank,delta,percent,track}],pagination,period,comparisonPeriod,view}; percent is null when the prior value is zero. Track retains artist/likedByMe.",
+ *       "summary": "Public Tracks ranked by qualified listens over 30 UTC dates by default",
+ *       "description": "Current public Tracks over 30 UTC dates by default. Optional days=7 or 30 selects a rolling UTC-date window and an equally long previous comparison window; this is not a calendar month. Optional literal title/genre filters apply to data, total and both popularity ranks. view=rising requires at least 3 listens, 2 distinct accounts and positive absolute growth. Movement compares popularity ranks, not Rising positions. Returns {data:[{rank,listens,previousListens,listeners,popularRank,previousRank,delta,percent,track}],pagination,period,comparisonPeriod,view}; percent is null when the prior value is zero. Track retains artist/likedByMe.",
  *       "security": [
  *         {},
  *         {
@@ -217,6 +218,19 @@ module.exports=router;
  *             "maximum": 100,
  *             "default": 12
  *           }
+ *         },
+ *         {
+ *           "in": "query",
+ *           "name": "days",
+ *           "schema": {
+ *             "type": "integer",
+ *             "enum": [
+ *               7,
+ *               30
+ *             ],
+ *             "default": 30
+ *           },
+ *           "description": "Rolling UTC dates, including today. Default 30; both ranking views, filters, total and previous-period comparison use this period."
  *         },
  *         {
  *           "in": "query",
