@@ -58,7 +58,7 @@ async function qualify(user,track,base=new Date(Date.now()-120000)){const row=aw
    assert.ok(!JSON.stringify(value).includes(String(people[0])));
  });
  await group('popularity movement, deterministic count/date/ID ties and Rising eligibility use real Mongo windows',async()=>{
-   const options={page:1,limit:12,filter:{isPublic:true,title:{$regex:analysisTitle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$options:'i'}}};
+   const options={page:1,limit:12,days:7,filter:{isPublic:true,title:{$regex:analysisTitle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$options:'i'}}};
    const popular=await insight.charts(options,null,analysisNow);assert.equal(popular.pagination.total,3);assert.deepEqual(popular.data.map(r=>String(r.track._id)),[String(analysisTracks[0]._id),String(analysisTracks[2]._id),String(analysisTracks[1]._id)]);
    assert.equal(popular.data[0].previousRank,2);assert.equal(popular.data[0].popularRank,1);assert.equal(popular.data[0].delta,2);
    const rising=await insight.charts({...options,view:'rising'},null,analysisNow);assert.equal(rising.pagination.total,2);assert.ok(rising.data.every(r=>r.listeners>=2&&r.listens>=3&&r.delta>0));assert.equal(String(rising.data[0].track._id),String(analysisTracks[2]._id));
@@ -71,7 +71,19 @@ async function qualify(user,track,base=new Date(Date.now()-120000)){const row=aw
    await Track.updateOne({_id:analysisTracks[2]._id},{$set:{isPublic:false}});r=await http('GET','/api/insights/charts?q='+encodeURIComponent(analysisTitle));assert.equal(r.body.pagination.total,2);assert.ok(!JSON.stringify(r.body).includes(String(analysisTracks[2]._id)));
    assert.equal((await http('GET','/api/insights/mine?trackId='+analysisTracks[2]._id,creator)).status,200);await Track.updateOne({_id:analysisTracks[2]._id},{$set:{isPublic:true}});
  });
- report.verification='passed';assert.equal(report.checks.length,12);
+ await group('monthly/weekly real HTTP boundaries, previous period, Rising, pagination and privacy use the same selected range',async()=>{
+   await owned();const now=new Date(),today=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())),day=86400000,start=new Date(+today-29*day),prior=new Date(+start-30*day),title='MonthlyWindow '+marker;
+   const a=await makeTrack(creator,true,title+' A'),b=await makeTrack(creator,true,title+' B'),hidden=await makeTrack(creator,false,title+' private'),old=await makeTrack(creator,true,title+' previous only');
+   const add=(track,user,at)=>({trackId:track._id,userId:people[user],day:service.dayKey(at),qualifiedAt:at,expiresAt:new Date(+now+180*day)});
+   await Listen.insertMany([add(a,0,start),add(a,0,new Date(+start-1)),add(a,1,prior),add(a,2,new Date(+prior-1)),add(a,0,new Date(+today-15*day)),add(a,0,new Date(+now-1000)),add(a,1,new Date(+now-1000)),add(a,2,new Date(+now+day)),add(b,0,new Date(+today-10*day)),add(b,0,new Date(+today-20*day)),add(hidden,0,new Date(+now-1000)),add(old,0,new Date(+today-40*day))]);
+   const query='/api/insights/charts?q='+encodeURIComponent(title);let r=await http('GET',query,listener);assert.equal(r.status,200);assert.equal(r.body.period.days,30);assert.equal(r.body.period.start,start.toISOString());assert.equal(r.body.comparisonPeriod.start,prior.toISOString());assert.equal(r.body.pagination.total,2);assert.deepEqual(r.body.data.map(row=>row.track._id),[String(a._id),String(b._id)]);assert.equal(r.body.data[0].listens,4);assert.equal(r.body.data[0].previousListens,2);assert.equal(r.body.data[0].listeners,2);assert.ok(!JSON.stringify(r.body).includes(String(hidden._id)));assert.ok(!JSON.stringify(r.body).includes(String(old._id)));assert.equal(r.body.data[0].track.likedByMe,false);assert.ok(r.body.data[0].track.artist.displayName);
+   r=await http('GET',query+'&days=7');assert.equal(r.body.period.days,7);assert.equal(r.body.pagination.total,1);assert.equal(r.body.data[0].listens,2);
+   r=await http('GET',query+'&days=30&limit=1&page=2');assert.equal(r.body.pagination.total,2);assert.equal(r.body.data.length,1);assert.equal(r.body.data[0].rank,2);assert.equal(r.body.data[0].track._id,String(b._id));
+   r=await http('GET',query+'&days=30&view=rising');assert.equal(r.body.pagination.total,1);assert.equal(r.body.data[0].track._id,String(a._id));assert.equal(r.body.data[0].delta,2);
+   for(const suffix of ['&days=14','&days=7&days=30','&days[$gt]=7'])assert.equal((await http('GET',query+suffix)).status,400);
+   await Track.updateOne({_id:a._id},{$set:{isPublic:false}});r=await http('GET',query);assert.equal(r.body.pagination.total,1);assert.equal(r.body.data[0].track._id,String(b._id));assert.ok(!JSON.stringify(r.body).includes(String(a._id)));
+ });
+ report.verification='passed';assert.equal(report.checks.length,13);
  if(browserProof){
   const client=path.resolve(args.find(a=>a.startsWith('--client='))?.slice(9)??'');
   const tools=args.find(a=>a.startsWith('--browser-tools='))?.slice(16);

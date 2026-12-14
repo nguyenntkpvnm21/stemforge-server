@@ -73,11 +73,11 @@ test('empty charts filter visibility before both data and total and never query 
 });
 async function http(t) {
  const express=require('express'),app=express();app.use(express.json());t.mock.method(User,'findById',async id=>String(id)===B?{_id:B,sessionVersion:0}:null);
- let calls=0;t.mock.method(service,'start',async()=>{calls++;return{eligible:true,sessionId:T,thresholdMs:30000,progressMs:0,seq:0,qualified:false,counted:false};});t.mock.method(service,'heartbeat',async()=>{calls++;return{qualified:false};});
- t.mock.method(insights,'dashboard',async()=>{calls++;return{data:{}};});t.mock.method(insights,'charts',async()=>{calls++;return{data:[],pagination:{total:0}};});
+ let calls=0;const chartInputs=[];t.mock.method(service,'start',async()=>{calls++;return{eligible:true,sessionId:T,thresholdMs:30000,progressMs:0,seq:0,qualified:false,counted:false};});t.mock.method(service,'heartbeat',async()=>{calls++;return{qualified:false};});
+ t.mock.method(insights,'dashboard',async()=>{calls++;return{data:{}};});t.mock.method(insights,'charts',async(...args)=>{calls++;chartInputs.push(args);return{data:[],pagination:{total:0}};});
  delete require.cache[require.resolve('../src/routes/insights.routes')];app.use('/api/insights',require('../src/routes/insights.routes'));app.use(require('../src/middlewares/error.middleware'));
  const server=app.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));});
- return { calls:()=>calls, async send(method,path,body,auth=true) {const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/insights'+path,{method,headers:{...(auth?{Authorization:'Bearer '+require('../src/config/jwt').createAccessToken(B)}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});return{status:r.status,headers:r.headers,body:await r.json()};} };
+ return { chartInputs, calls:()=>calls, async send(method,path,body,auth=true) {const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/insights'+path,{method,headers:{...(auth?{Authorization:'Bearer '+require('../src/config/jwt').createAccessToken(B)}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});return{status:r.status,headers:r.headers,body:await r.json()};} };
 }
 test('HTTP routes require auth for writes/dashboard; guest charts stay public with no-store',async t=>{
  const f=await http(t);for(const path of ['/mine','/sessions'])assert.equal((await f.send(path==='/mine'?'GET':'POST',path,undefined,false)).status,401);
@@ -117,3 +117,18 @@ test('owner self-listening qualifies with the same daily uniqueness and UTC roll
  f.config.visible=false;
  await assert.rejects(f.start(A),{status:404});
 });
+
+
+test('charts default to 30 UTC dates with an aligned 30-date comparison',async t=>{
+ let pipeline;t.mock.method(Listen,'aggregate',value=>{pipeline=value;return{exec:async()=>[{rows:[],total:[]}]};});
+ const r=await insights.charts({page:1,limit:12},null,new Date('2026-12-13T12:00:00Z'));
+ assert.equal(r.period.days,30);assert.equal(r.period.start.toISOString(),'2026-11-14T00:00:00.000Z');
+ assert.equal(r.comparisonPeriod.start.toISOString(),'2026-10-15T00:00:00.000Z');assert.equal(r.comparisonPeriod.end.toISOString(),'2026-11-13T23:59:59.999Z');
+ assert.equal(pipeline[0].$match.qualifiedAt.$gte.toISOString(),r.comparisonPeriod.start.toISOString());
+ const sum=pipeline.find(v=>v.$group).$group;assert.equal(sum.listens.$sum.$cond[0].$gte[1].toISOString(),r.period.start.toISOString());
+});
+test('explicit weekly charts retain seven-date boundaries',async t=>{t.mock.method(Listen,'aggregate',()=>({exec:async()=>[{rows:[],total:[]}]}));const r=await insights.charts({page:1,limit:12,days:7},null,new Date('2026-12-13T12:00:00Z'));assert.equal(r.period.days,7);assert.equal(r.period.start.toISOString(),'2026-12-07T00:00:00.000Z');assert.equal(r.comparisonPeriod.start.toISOString(),'2026-11-30T00:00:00.000Z');});
+test('rolling monthly period crosses leap February instead of using a calendar month',()=>{const r=insights.period(30,new Date('2028-03-01T12:00:00Z'));assert.equal(r.start.toISOString(),'2028-02-01T00:00:00.000Z');const normal=insights.period(30,new Date('2026-03-01T12:00:00Z'));assert.equal(normal.start.toISOString(),'2026-01-31T00:00:00.000Z');});
+test('unsupported internal chart period is rejected before aggregation',async t=>{let calls=0;t.mock.method(Listen,'aggregate',()=>{calls++;throw Error('must not query');});await assert.rejects(insights.charts({page:1,limit:12,days:14},null,initial),{status:400});assert.equal(calls,0);});
+test('HTTP defaults to monthly and forwards explicit weekly/monthly periods without changing public filters',async t=>{const f=await http(t);for(const [query,days] of [['',30],['?days=7',7],['?days=30&page=2&view=rising&genre=Electronic',30]]){const r=await f.send('GET','/charts'+query,undefined,false);assert.equal(r.status,200);const [input,user]=f.chartInputs.at(-1);assert.equal(input.days,days);assert.equal(input.filter.isPublic,true);assert.equal(user,undefined);}});
+for(const query of ['days=14','days=0','days=','days=030','days=7.0','days=7&days=30','days[$ne]=7','days[]=30','days=%00'])test('HTTP rejects invalid chart period before DB: '+query,async t=>{const f=await http(t);assert.equal((await f.send('GET','/charts?'+query)).status,400);assert.equal(f.calls(),0);});
