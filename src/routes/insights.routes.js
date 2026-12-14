@@ -48,7 +48,7 @@ module.exports=router;
  *   "/api/insights/sessions": {
  *     "post": {
  *       "summary": "Start or replay an eligible mixer-listening session",
- *       "description": "Authenticated public-Track listening only. Owner plays are excluded. Reuse requestId after a lost response. No audio playback is started by this endpoint. Session expires after 30 minutes.",
+ *       "description": "Authenticated public-Track listening only. Owner plays on public Tracks are eligible under the same daily limit. Reuse requestId after a lost response. No audio playback is started by this endpoint. Session expires after 30 minutes.",
  *       "security": [
  *         {
  *           "bearerAuth": []
@@ -114,7 +114,7 @@ module.exports=router;
  *   "/api/insights/sessions/{sessionId}/heartbeat": {
  *     "post": {
  *       "summary": "Submit an ordered, idempotent mixer heartbeat",
- *       "description": "Cumulative audible playedMs, excluding pause/mute and seeks. Credit is capped by server elapsed time and 10 seconds per heartbeat. Qualifies at 30 seconds, or 80% for shorter Tracks. One count per authenticated listener/Track/UTC day. Daily uniqueness and session progress commit atomically. Best-effort client telemetry, not proof of human listening.",
+ *       "description": "Cumulative audible playedMs, excluding pause/mute and seeks. Credit is capped by server elapsed time and 10 seconds per heartbeat. Qualifies at 30 seconds, or 80% for shorter Tracks. One count per authenticated listener/Track/UTC day, including the Track owner. Daily uniqueness and session progress commit atomically. Best-effort client telemetry, not proof of human listening.",
  *       "security": [
  *         {
  *           "bearerAuth": []

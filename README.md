@@ -1303,7 +1303,7 @@ Prepared locally with username/password registration and login, a separate Googl
 ## Listening insights (local review, not deployed)
 
 Optional client analytics is implemented for authenticated, audible mixer playback;
-automatic Explore previews and owner self-plays are excluded. One qualified listen
+automatic Explore previews are excluded. Owner self-plays on public Tracks are eligible. One qualified listen
 per account/Track/UTC day feeds public seven-day charts and an owner-only 7/30-day
 Creator Dashboard. Existing playback, Track responses and assets are unchanged.
 Run `npm run test:insights`; isolated MongoDB/UI review and the explicit six-index

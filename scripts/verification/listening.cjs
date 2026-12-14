@@ -1,8 +1,8 @@
 // Isolated real-Mongo proof/review. Never reads .env or falls back to a shared URI.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const {once}=require('node:events'),{randomBytes,randomUUID}=require('node:crypto'),{spawn}=require('node:child_process');
-const args=process.argv.slice(2),serve=args.includes('--serve');
-for(const arg of args)assert.ok(arg==='--serve'||arg.startsWith('--client=')||arg.startsWith('--browser-tools='),'Unsupported argument');
+const args=process.argv.slice(2),serve=args.includes('--serve'),browserProof=args.includes('--browser-proof');
+for(const arg of args)assert.ok(arg==='--serve'||arg==='--browser-proof'||arg.startsWith('--client=')||arg.startsWith('--browser-tools='),'Unsupported argument');
 for(const key of Object.keys(process.env))if(/^(MONGO|MONGODB|MONGOMS|CLOUDINARY|JWT)_/.test(key))delete process.env[key];
 Object.assign(process.env,{NODE_ENV:'test',JWT_SECRET:randomBytes(32).toString('hex'),CLOUDINARY_CLOUD_NAME:'fixture-only',CLOUDINARY_API_KEY:'fixture-only',CLOUDINARY_API_SECRET:'fixture-only',FRONTEND_URL:'http://127.0.0.1:5190',ADDITIONAL_FRONTEND_ORIGINS:'http://localhost:5190',TRUST_PROXY_HOPS:'0',MONGOMS_DOWNLOAD_MIRROR:'https://fastdl.mongodb.org'});
 if(process.env.DNS_SERVERS)require('node:dns').setServers(process.env.DNS_SERVERS.split(',').map(s=>s.trim()).filter(Boolean));
@@ -26,7 +26,19 @@ async function qualify(user,track,base=new Date(Date.now()-120000)){const row=aw
  const app=require('../../src/app');server=require('node:http').createServer(app);realtime=require('../../src/realtime/track-realtime').attachTrackRealtime(server);server.listen(0,'127.0.0.1');await once(server,'listening');api='http://127.0.0.1:'+server.address().port;
  for(const label of['creator','listener','other']){const password=randomBytes(20).toString('hex');secrets.push(password);const r=await http('POST','/api/auth/register',null,{username:'insight_'+label+'_'+marker,password});assert.equal(r.status,201);const account={...r.body.data.user,token:r.body.data.accessToken};secrets.push(account.token);if(label==='creator')creator=account;else if(label==='listener')listener=account;else other=account;}
  publicTrack=await makeTrack(creator);const privateTrack=await makeTrack(creator,false,'Private listening fixture');
- await group('HTTP auth/strict input; guest chart, excluded owner and hidden private Track',async()=>{assert.equal((await http('GET','/api/insights/mine')).status,401);assert.equal((await http('POST','/api/insights/sessions',null,{})).status,401);assert.equal((await http('GET','/api/insights/charts')).status,200);assert.equal((await http('GET','/api/insights/mine?ownerId='+creator._id,listener)).status,400);assert.equal((await http('POST','/api/insights/sessions',listener,{trackId:String(privateTrack._id),requestId:randomUUID()})).status,404);assert.equal((await http('POST','/api/insights/sessions',creator,{trackId:String(publicTrack._id),requestId:randomUUID()})).body.data.eligible,false);});
+ await group('HTTP auth/strict input; guest chart, eligible owner and hidden private Track',async()=>{assert.equal((await http('GET','/api/insights/mine')).status,401);assert.equal((await http('POST','/api/insights/sessions',null,{})).status,401);assert.equal((await http('GET','/api/insights/charts')).status,200);assert.equal((await http('GET','/api/insights/mine?ownerId='+creator._id,listener)).status,400);assert.equal((await http('POST','/api/insights/sessions',listener,{trackId:String(privateTrack._id),requestId:randomUUID()})).status,404);assert.equal((await http('POST','/api/insights/sessions',creator,{trackId:String(publicTrack._id),requestId:randomUUID()})).body.data.eligible,true);});
+ await group('owner listening qualifies via HTTP and remains unique across independent owner sessions',async()=>{
+  const track=await makeTrack(creator,true,'Owner listening proof',2);
+  const start=await http('POST','/api/insights/sessions',creator,{trackId:String(track._id),requestId:randomUUID()});
+  assert.equal(start.status,200);assert.equal(start.body.data.eligible,true);
+  await pause(1000);await http('POST','/api/insights/sessions/'+start.body.data.sessionId+'/heartbeat',creator,{seq:1,playedMs:1000});
+  await pause(1000);const final=await http('POST','/api/insights/sessions/'+start.body.data.sessionId+'/heartbeat',creator,{seq:2,playedMs:2000});
+  assert.equal(final.body.data.qualified,true);assert.equal(final.body.data.counted,true);
+  const replay=await http('POST','/api/insights/sessions/'+start.body.data.sessionId+'/heartbeat',creator,{seq:2,playedMs:2000});assert.deepEqual(replay.body,final.body);
+  const base=new Date(Date.now()-120000),starts=await Promise.all(Array.from({length:3},()=>service.start(creator._id,{trackId:String(track._id),requestId:randomUUID()},base)));
+  for(let seq=1;seq<=3;seq++)await Promise.all(starts.map(row=>service.heartbeat(creator._id,row.sessionId,{seq,playedMs:seq*10000},new Date(+base+seq*10000))));
+  assert.equal(await Listen.countDocuments({trackId:track._id,userId:creator._id}),1);
+ });
  await group('concurrent start requests reuse the same cross-session UUID receipt',async()=>{const body={trackId:String(publicTrack._id),requestId:randomUUID()};const results=await Promise.all(Array.from({length:4},()=>http('POST','/api/insights/sessions',listener,body)));assert.ok(results.every(r=>r.status===200));assert.equal(new Set(results.map(r=>r.body.data.sessionId)).size,1);assert.equal(await Session.countDocuments({userId:listener._id,requestId:body.requestId}),1);});
  await group('real elapsed HTTP playback threshold and lost-response retry create one qualified listen',async()=>{const short=await makeTrack(creator,true,'Two-second timing fixture',2),start=await http('POST','/api/insights/sessions',listener,{trackId:String(short._id),requestId:randomUUID()});const id=start.body.data.sessionId;assert.equal(start.body.data.thresholdMs,1600);await pause(1000);let r=await http('POST','/api/insights/sessions/'+id+'/heartbeat',listener,{seq:1,playedMs:1000});assert.equal(r.body.data.qualified,false);await pause(1000);r=await http('POST','/api/insights/sessions/'+id+'/heartbeat',listener,{seq:2,playedMs:2000});assert.equal(r.body.data.qualified,true);const retry=await http('POST','/api/insights/sessions/'+id+'/heartbeat',listener,{seq:2,playedMs:2000});assert.deepEqual(retry.body,r.body);assert.equal(await Listen.countDocuments({trackId:short._id}),1);});
  await group('concurrent independent transactions/sessions cannot inflate one listener/Track/day',async()=>{const base=new Date(Date.now()-120000);const starts=await Promise.all(Array.from({length:4},()=>service.start(listener._id,{trackId:String(publicTrack._id),requestId:randomUUID()},base)));for(let seq=1;seq<=3;seq++)await Promise.all(starts.map(s=>service.heartbeat(listener._id,s.sessionId,{seq,playedMs:seq*10000},new Date(+base+seq*10000))));assert.equal(await Listen.countDocuments({trackId:publicTrack._id,userId:listener._id}),1);await qualify(other,publicTrack);assert.equal(await Listen.countDocuments({trackId:publicTrack._id}),2);});
@@ -59,7 +71,32 @@ async function qualify(user,track,base=new Date(Date.now()-120000)){const row=aw
    await Track.updateOne({_id:analysisTracks[2]._id},{$set:{isPublic:false}});r=await http('GET','/api/insights/charts?q='+encodeURIComponent(analysisTitle));assert.equal(r.body.pagination.total,2);assert.ok(!JSON.stringify(r.body).includes(String(analysisTracks[2]._id)));
    assert.equal((await http('GET','/api/insights/mine?trackId='+analysisTracks[2]._id,creator)).status,200);await Track.updateOne({_id:analysisTracks[2]._id},{$set:{isPublic:true}});
  });
- report.verification='passed';assert.equal(report.checks.length,11);
+ report.verification='passed';assert.equal(report.checks.length,12);
+ if(browserProof){
+  const client=path.resolve(args.find(a=>a.startsWith('--client='))?.slice(9)??'');
+  const tools=args.find(a=>a.startsWith('--browser-tools='))?.slice(16);
+  assert.ok(tools,'--browser-proof requires --browser-tools');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(client,'package.json'))).name,'stemforge-client');
+  vite=spawn(process.execPath,[path.join(client,'node_modules/vite/bin/vite.js'),'--host','127.0.0.1','--port','5190','--strictPort'],{cwd:client,env:{...process.env,VITE_API_BASE_URL:api},stdio:'ignore',windowsHide:true});
+  for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:5190')).ok)break;}catch{}if(i===59)throw new Error('Local Vite not ready');await pause(200);}
+  const moduleSource=await(await fetch('http://127.0.0.1:5190/src/pages/InsightsPage.jsx')).text();assert.ok(moduleSource.includes('subscribeInsightRefresh'),'Review server is not using the current client');
+  await group('real Chrome owner playback qualifies through HTTP/transactions and refreshes Charts on a controlled focus-return event without duplicate daily credit',async()=>{
+   await owned();const track=await makeTrack(creator,true,'Browser owner listening proof',4);
+   const rate=8000,n=rate*4,wav=Buffer.alloc(44+n*2);wav.write('RIFF');wav.writeUInt32LE(36+n*2,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(n*2,40);
+   for(let i=0;i<n;i++)wav.writeInt16LE(Math.round(Math.sin(i*2*Math.PI*220/rate)*120),44+i*2);
+   const {chromium}=require(path.resolve(tools));browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:false,args:['--start-maximized']});
+   const context=await browser.newContext(),errors=[];await context.addInitScript(token=>localStorage.setItem('token',token),creator.token);
+   await context.route('https://fixture.invalid/**',r=>r.fulfill({contentType:'audio/wav',body:wav,headers:{'Access-Control-Allow-Origin':'*'}}));await context.route('**/*.mp3',r=>r.abort());
+   const charts=await context.newPage();report.browserCharts=[];charts.on('response',async response=>{if(response.url().includes('/api/insights/charts')){try{const body=await response.json();report.browserCharts.push({status:response.status(),rows:body.data?.length,ownerProof:body.data?.some(row=>row.track._id===String(track._id))});}catch{}}});charts.on('pageerror',e=>errors.push(e.message));await charts.goto('http://127.0.0.1:5190/#/charts');await charts.locator('.insight-ranking-row').first().waitFor();
+   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:5190/#/tracks/'+track._id);await page.locator('.stem-channel').waitFor();await page.bringToFront();await page.getByRole('button',{name:'Play',exact:true}).click();
+   for(let i=0;i<40;i++){if(await Listen.countDocuments({trackId:track._id,userId:creator._id})===1)break;if(i===39)throw new Error('Owner playback was not counted through the real app');await pause(500);}
+   await charts.bringToFront();await pause(3100);await charts.evaluate(()=>window.dispatchEvent(new Event('focus')));await charts.locator('.insight-ranking-row').filter({hasText:track.title}).waitFor({timeout:15000});
+   const count=(await http('GET','/api/insights/charts?q='+encodeURIComponent(track.title),creator)).body.data[0];assert.equal(count.listens,1);assert.equal(count.listeners,1);
+   await page.bringToFront();await page.reload();await page.locator('.stem-channel').waitFor();await page.bringToFront();await page.getByRole('button',{name:'Play',exact:true}).click();
+   for(let i=0;i<40;i++){if(await Session.countDocuments({trackId:track._id,userId:creator._id,qualifiedAt:{$ne:null}})>=2)break;if(i===39)throw new Error('Second owner session did not qualify');await pause(500);}
+   assert.equal(await Listen.countDocuments({trackId:track._id,userId:creator._id}),1);assert.deepEqual(errors,[]);await context.close();await browser.close();browser=null;
+  });
+ }
  if(serve){
   // Synthetic review history is inserted only into the verified temporary replica set.
   await owned();await http('PATCH','/api/users/me',creator,{displayName:'Studio Review',bio:'Local-only creator review account',revision:0});
