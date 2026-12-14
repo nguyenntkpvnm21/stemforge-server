@@ -320,3 +320,47 @@ owner HTTP qualification, concurrent daily uniqueness, real browser owner playba
 a controlled focus-return chart refresh and repeated-play deduplication. All
 browser/server/DB/replica-set/data-directory cleanup checks passed. This is a new
 checkpoint, not a rewrite of the earlier 943-test/11-group historical evidence.
+
+
+## Rolling monthly Charts checkpoint (December 15, 2026)
+
+Requested change: default public Charts to the last **30 UTC dates**, including
+today. `GET /api/insights/charts` adds optional `days=7|30`, default 30.
+The comparison window has the same number of UTC dates immediately before the
+current window. This is not a calendar month; today remains partial. The
+Creator Dashboard retains its existing 7/30 selector and default.
+
+Both popular and Rising rankings, rank movement, count/total/pagination, literal
+q/genre filters, public visibility and response context share the selected
+window. No existing listening events are rewritten or fabricated. Qualification,
+owner eligibility, daily uniqueness, retention and indexes are unchanged.
+
+Actual source verification: **958 automated tests passed**, including 65
+listening/index tests (included in 958). The separate focused run of those 65 is
+not added again. **13 real MongoDB/HTTP groups passed** against a fresh,
+loopback-only single-node WiredTiger MongoDB 8.0.34 replica set using the existing
+mongodb-memory-server 11.3.0 verification tool. These groups are separate from
+the automated-suite total. The new group covers records on both boundaries,
+previous-period inclusivity, out-of-window/future records, month-only versus
+week-only eligibility, distinct accounts, Rising, pagination, total and private
+Track exclusion with real aggregations and HTTP routes.
+
+Reproduce without a shared database or .env:
+
+```powershell
+npm.cmd ci
+npm.cmd run test:ci
+npm.cmd ci --ignore-scripts --prefix scripts/verification/track-idempotency
+node scripts/verification/listening.cjs
+```
+
+The standard runner has 13 groups; optional browser-proof adds its separate
+playback group. Earlier 12/13-group dated results above keep their original
+scope. Existing rank-window verification now explicitly requests seven days so
+its historical dataset remains meaningful; monthly coverage is additional.
+
+Cleanup passed: HTTP/realtime closed, Mongoose disconnected, replica set stopped
+and its scoped data directory removed. The sanitized report and raw logs remain
+local, outside Git. No Render/Atlas/Cloudinary data, credentials, assets, indexes
+or service configuration were changed by the tests. Deployment acceptance is
+recorded separately after release; this local checkpoint is not a Live claim.

@@ -1317,3 +1317,14 @@ charts with literal title/genre filters and comparable rank movement. See
 acceptance only, with no shared index provision or deployment. MongoDB 5+ window
 aggregation is required (verified with 8.0.34); today is partial and no production
 history is fabricated.
+
+
+### Rolling monthly Charts (December 15, 2026)
+
+Public Charts now default to the last 30 UTC dates, including today, and compare
+against the preceding 30 dates. Optional `days=7` retains weekly rankings;
+`days=30` explicitly selects monthly rankings. These are rolling windows, not
+calendar months. Both popular and Rising views, literal filters, pagination,
+total and rank movement use the selected period. Listening qualification and
+one-account/Track/day limits are unchanged; no schema/index migration is needed.
+See [Listening insights](docs/LISTENING_INSIGHTS.md) for the isolated evidence.
