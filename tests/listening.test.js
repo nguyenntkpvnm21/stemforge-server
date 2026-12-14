@@ -14,7 +14,7 @@ function fixture(t) {
   let rows = [], events = [], currentSession; const config = { visible:true, owner:A, duration:40, fail:false, duplicate:false, saves:0 };
   const query = op => ({ select(){return this;}, lean(){return this;}, session(s){assert.equal(s,currentSession);return this;}, exec:async()=>op() });
   t.mock.method(Track,'findOne',()=>query(()=>config.visible?{artistId:config.owner,stems:[{duration:config.duration}]}:null));
-  t.mock.method(Track,'findOneAndUpdate',(_filter,_patch,{session})=>{assert.equal(session,currentSession);return query(()=>config.visible?{_id:T}:null);});
+  t.mock.method(Track,'findOneAndUpdate',(filter,_patch,{session})=>{config.parentFilter=filter;assert.equal(session,currentSession);return query(()=>config.visible?{_id:T}:null);});
   const document = row => ({...clone(row), async save({session}) { assert.equal(session,currentSession);config.saves++;const i=rows.findIndex(r=>r._id===this._id);const plain={...this};delete plain.save;rows[i]=clone(plain); } });
   t.mock.method(Session,'findOne',filter=>query(()=>{const row=rows.find(r=>(!filter._id||r._id===String(filter._id))&&r.userId===String(filter.userId)&&(!filter.requestId||r.requestId===filter.requestId));return row?document(row):null;}));
   t.mock.method(Session,'create',async values=>{const row={...values,userId:String(values.userId),trackId:String(values.trackId),_id:new mongoose.Types.ObjectId().toString(),progressMs:0,reportedMs:0,seq:0,qualifiedAt:null,counted:false};rows.push(clone(row));return document(row);});
@@ -25,9 +25,9 @@ function fixture(t) {
     beat:(id,seq,playedMs,ms,user=B)=>service.heartbeat(user,id,{seq,playedMs},new Date(+initial+ms)) };
 }
 for (const [duration,expected] of [[40,30000],[30,30000],[20,16000],[5,4000],[.25,200]]) test('qualification threshold for '+duration+' seconds',()=>assert.equal(service.threshold(duration),expected));
-test('session start/retry is account-scoped, owner playback is excluded, private access is denied',async t=>{
+test('session start/retry is account-scoped, owner playback is eligible, private access is denied',async t=>{
  const f=fixture(t),key=randomUUID(),first=await f.start(B,key);assert.equal(first.thresholdMs,30000);assert.equal((await f.start(B,key)).sessionId,first.sessionId);assert.equal(f.rows().length,1);
- assert.deepEqual(await f.start(A),{eligible:false,reason:'OWNER_PLAYBACK'});assert.equal(f.rows().length,1);
+ assert.equal((await f.start(A)).eligible,true);assert.equal(f.rows().length,2);
  const other=await f.start(T,key);assert.notEqual(other.sessionId,first.sessionId);
  f.config.visible=false;await assert.rejects(f.start(),{status:404});
 });
@@ -73,7 +73,7 @@ test('empty charts filter visibility before both data and total and never query 
 });
 async function http(t) {
  const express=require('express'),app=express();app.use(express.json());t.mock.method(User,'findById',async id=>String(id)===B?{_id:B,sessionVersion:0}:null);
- let calls=0;t.mock.method(service,'start',async()=>{calls++;return{eligible:false,reason:'OWNER_PLAYBACK'};});t.mock.method(service,'heartbeat',async()=>{calls++;return{qualified:false};});
+ let calls=0;t.mock.method(service,'start',async()=>{calls++;return{eligible:true,sessionId:T,thresholdMs:30000,progressMs:0,seq:0,qualified:false,counted:false};});t.mock.method(service,'heartbeat',async()=>{calls++;return{qualified:false};});
  t.mock.method(insights,'dashboard',async()=>{calls++;return{data:{}};});t.mock.method(insights,'charts',async()=>{calls++;return{data:[],pagination:{total:0}};});
  delete require.cache[require.resolve('../src/routes/insights.routes')];app.use('/api/insights',require('../src/routes/insights.routes'));app.use(require('../src/middlewares/error.middleware'));
  const server=app.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));});
@@ -98,3 +98,22 @@ test('HTTP forwards literal chart filters and owner Track scope without acceptin
 test('foreign Track analysis is sanitized 404 and does not expose metadata',async t=>{const f=await http(t);insights.dashboard.mock.mockImplementation(async()=>{throw new insights.InsightsError(404,'Track not found.');});const r=await f.send('GET','/mine?trackId='+T);assert.equal(r.status,404);assert.deepEqual(r.body,{message:'Track not found.'});});
 test('dashboard aligns previous dates and never sums daily distinct counts as period uniques',async t=>{t.mock.method(Track,'aggregate',()=>({exec:async()=>[{summary:[{tracks:2,publicTracks:1,likes:4,listens:7}],metrics:[{listens:7,previousListens:3,likes:4,listeners:2,previousListeners:1,returningListeners:1}],daily:[{_id:'2026-12-13',value:4,listeners:2},{_id:'2026-12-12',value:3,listeners:2},{_id:'2026-12-06',value:3,listeners:1}],topTracks:[],trackPerformance:[],selection:[]}]}));const r=(await insights.dashboard(A,7,initial)).data;assert.equal(r.summary.listeners,2);assert.equal(r.summary.returningListeners,1);assert.equal(r.summary.privateTracks,1);assert.equal(r.daily.at(-1).previousDay,'2026-12-06');assert.equal(r.daily.at(-1).previousListens,3);assert.equal(r.daily.reduce((n,d)=>n+d.listeners,0),4);});
 test('rising applies activity thresholds before pagination and retains public filters',async t=>{let pipeline;t.mock.method(Listen,'aggregate',value=>{pipeline=value;return{exec:async()=>[{rows:[],total:[]}]};});await insights.charts({page:1,limit:12,view:'rising',filter:{isPublic:true,title:{$regex:'literal', $options:'i'}}},null,initial);assert.ok(pipeline.some(s=>s.$match?.listeners?.$gte===2&&s.$match.listens.$gte===3));assert.ok(pipeline.findIndex(s=>s.$match?.delta)<pipeline.findIndex(s=>s.$facet));assert.ok(pipeline.some(s=>s.$match?.['track.title']));});
+
+
+test('owner self-listening qualifies with the same daily uniqueness and UTC rollover rules',async t=>{
+ const f=fixture(t);
+ for(let attempt=0;attempt<2;attempt++){
+  const start=await f.start(A);
+  let row;
+  for(let seq=1;seq<=3;seq++)row=await f.beat(start.sessionId,seq,seq*10000,seq*10000,A);
+  assert.equal(row.qualified,true);assert.equal(row.counted,attempt===0);
+ }
+ assert.equal(f.events().length,1);
+ assert.equal(f.config.parentFilter.isPublic,true);
+ assert.equal(Object.hasOwn(f.config.parentFilter,'artistId'),false);
+ const nextDay=86400000,start=await f.start(A,randomUUID(),new Date(+initial+nextDay));
+ for(let seq=1;seq<=3;seq++)await f.beat(start.sessionId,seq,seq*10000,nextDay+seq*10000,A);
+ assert.equal(f.events().length,2);
+ f.config.visible=false;
+ await assert.rejects(f.start(A),{status:404});
+});

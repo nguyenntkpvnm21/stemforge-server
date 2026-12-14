@@ -11,7 +11,7 @@ are separate release steps; no Live result is claimed by the local checkpoint.
 
 - Only authenticated mixer playback contributes. Guests can still listen everywhere.
 - Explore's automatic 20-second previews, background music and the test mixer never
-  start analytics sessions. Owner self-plays are ineligible.
+  start analytics sessions. Owner self-plays on public Tracks are eligible.
 - Thirty seconds of actual audible playback qualify. For a Track shorter than
   thirty seconds the threshold is 80% of its longest stem. Multiple stems remain
   one Track; seek jumps, pause, zero master gain and inaudible mute/solo settings
@@ -41,7 +41,7 @@ Bearer middleware, with the same account/session-version checks.
 
 | Endpoint | Inputs | Result |
 | --- | --- | --- |
-| POST `/api/insights/sessions` | Auth; `{trackId,requestId}`; requestId UUID v4 | `{data:{eligible,sessionId,thresholdMs,progressMs,seq,qualified,counted,expiresAt}}`; owner: `{data:{eligible:false,reason:"OWNER_PLAYBACK"}}` |
+| POST `/api/insights/sessions` | Auth; `{trackId,requestId}`; requestId UUID v4 | `{data:{eligible,sessionId,thresholdMs,progressMs,seq,qualified,counted,expiresAt}}` |
 | POST `/api/insights/sessions/:sessionId/heartbeat` | Auth; `{seq,playedMs}`; cumulative audible milliseconds and next positive integer sequence | Current session snapshot. Retry the same sequence/body after a lost response. |
 | GET `/api/insights/charts?page=1&limit=12` | Optional auth; page/limit (max 100), literal q/genre, view popular/rising | `{data:[{rank,listens,previousListens,listeners,popularRank,previousRank,delta,percent,track}],pagination,period,comparisonPeriod,view}`; Track retains artist/displayName/likedByMe context. |
 | GET `/api/insights/mine?days=7` | Auth; days `7` or `30`, optional own trackId | `{data:{period,comparisonPeriod,scope,summary,daily,topTracks,trackPerformance,selectionOptionsTruncated}}`; no caller-supplied owner. |
@@ -285,3 +285,38 @@ removed their scoped data directory. A replacement interactive localhost review
 remains running intentionally; use its exact printed stopFile for the same teardown.
 No production mutation, shared index, dependency installation, commit or deployment
 was performed for this follow-up. Overall contracts remain Draft.
+
+
+## December 14, 2026: owner-listening policy update
+
+The user requested that creators can contribute a listen to their own public Track.
+Session start and qualification now allow the owner, with the same audible threshold,
+ordered heartbeats, transaction, and unique account/Track/UTC-day receipt. Private or
+deleted Tracks remain ineligible. No schema, index or historical backfill changes.
+Past excluded playback has no receipt to recover; a new eligible play is required.
+The dated acceptance results above retain their original source and policy scope.
+
+
+The real-Mongo verification runner also supports an automatic browser proof:
+
+```powershell
+npm.cmd ci
+npm.cmd ci --prefix scripts/verification/track-idempotency
+node scripts/verification/listening.cjs --browser-proof --client="<frontend checkout>" --browser-tools="<playwright-core directory>"
+```
+
+It uses MongoDB 8.0.34, mongodb-memory-server 11.3.0, loopback HTTP and native Chrome.
+Only audio bytes are provided by a synthetic WAV fixture; Auth, routes, transactions,
+qualification and chart queries use the actual app and the isolated replica set.
+The optional proof verifies an owner's new play, a controlled focus-return event that refreshes Charts, and a
+second session that qualifies without creating a second daily receipt. It exits
+and tears down browser, Vite, HTTP, DB connections and temporary mongod data.
+
+
+Validation for this owner-listening checkpoint: 944 automated backend tests passed
+on local Windows (51 listening/index tests are included). Separately, 13 groups
+passed with MongoDB 8.0.34 / WiredTiger single-node replica set and Chrome, including
+owner HTTP qualification, concurrent daily uniqueness, real browser owner playback,
+a controlled focus-return chart refresh and repeated-play deduplication. All
+browser/server/DB/replica-set/data-directory cleanup checks passed. This is a new
+checkpoint, not a rewrite of the earlier 943-test/11-group historical evidence.

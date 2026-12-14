@@ -23,7 +23,6 @@ async function accessible(trackId, userId, session) {
 }
 async function start(userId, { trackId, requestId }, now = new Date()) {
   const track = await accessible(trackId, userId);
-  if (String(track.artistId) === String(userId)) return { eligible: false, reason: 'OWNER_PLAYBACK' };
   const existing = await Session.findOne({ userId, requestId }).lean().exec();
   if (existing) {
     if (String(existing.trackId) !== String(trackId)) fail(409, 'This listening request belongs to another Track.');
@@ -49,8 +48,7 @@ async function heartbeat(userId, sessionId, body, now = new Date()) {
       const row = await Session.findOne({ _id: sessionId, userId }).session(session).exec();
       if (!row) fail(404, 'Listening session not found.');
       if (+row.expiresAt <= +now) fail(410, 'Listening session expired.');
-      const track = await accessible(row.trackId, userId, session);
-      if (String(track.artistId) === String(userId)) fail(404, 'Listening session not found.');
+      await accessible(row.trackId, userId, session);
       if (body.seq <= row.seq || row.qualifiedAt) return snapshot(row);
       if (body.seq !== row.seq + 1 || body.playedMs < row.reportedMs) fail(409, 'Retry the current heartbeat in order.');
       const credit = Math.min(body.playedMs - row.reportedMs, Math.max(0, +now - +row.lastHeartbeatAt), 10000);
@@ -58,7 +56,7 @@ async function heartbeat(userId, sessionId, body, now = new Date()) {
       row.reportedMs = body.playedMs; row.seq = body.seq; row.lastHeartbeatAt = now;
       if (row.progressMs >= row.thresholdMs) {
         // Conflict with a concurrent privacy change/delete at the qualification boundary.
-        const parent = await Track.findOneAndUpdate({ _id: row.trackId, isPublic: true, artistId: { $ne: userId } },
+        const parent = await Track.findOneAndUpdate({ _id: row.trackId, isPublic: true },
           { $inc: { __v: 1 } }, { session }).select('_id').lean().exec();
         if (!parent) fail(404, 'Track not found.');
         const result = await Listen.updateOne({ userId, trackId: row.trackId, day: dayKey(now) },
