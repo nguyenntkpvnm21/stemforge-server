@@ -110,7 +110,7 @@ test('comment routes enforce visibility and authorship, page, and replay a retri
   const saved = (await post.json()).data;
   assert.deepEqual(saved, {
     id: comments[0]._id, author: { id: ALICE, username: 'Alice', displayName: 'Alice', avatarUrl: profiles.get(ALICE).avatarUrl },
-    body: 'Solo here', atSeconds: 30, createdAt: comments[0].createdAt.toISOString(),
+    body: 'Solo here', atSeconds: 30, createdAt: comments[0].createdAt.toISOString(), reactions: {counts:{},mine:null},
   });
   assert.equal(avatarReads.at(-1).session, session, 'POST enrichment shares the write transaction');
   assert.equal((await call(TRACK, { method: 'POST', user: ALICE, body: data })).status, 200);
