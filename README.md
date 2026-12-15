@@ -1328,3 +1328,7 @@ calendar months. Both popular and Rising views, literal filters, pagination,
 total and rank movement use the selected period. Listening qualification and
 one-account/Track/day limits are unchanged; no schema/index migration is needed.
 See [Listening insights](docs/LISTENING_INSIGHTS.md) for the isolated evidence.
+
+### Community interactions
+
+Follow/unfollow, a public-only Following feed, four comment reactions and one-level replies are documented in [COMMUNITY_API.md](docs/COMMUNITY_API.md). Follow does not grant private Track access. `npm run test:community` covers real HTTP routes with database mocks; the optional local MongoDB proof is separate.

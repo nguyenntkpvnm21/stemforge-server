@@ -28,6 +28,7 @@ app.use(
 
 app.use(express.json());
 app.use('/api/auth', authRoutes);
+app.use('/api', require('./routes/community.routes'));
 app.use('/api/users', require('./routes/profile.routes'));
 app.use('/api/tracks', trackRoutes);
 app.use('/api/insights', require('./routes/insights.routes'));
