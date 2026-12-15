@@ -1,6 +1,6 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
-const { listComments, createComment, deleteComment } = require('../controllers/track-comment.controller');
+const { listComments, createComment, deleteComment, getReactions, reactToComment } = require('../controllers/track-comment.controller');
 
 const {
   listTracks,
@@ -1490,7 +1490,8 @@ const commentRateLimit = rateLimit({
  *       '404': { description: Track is missing or private. }
  *   post:
  *     tags: [Tracks]
- *     summary: Post a comment with an optional playback time
+ *     summary: Post a comment or one-level reply with an optional playback time
+ *     description: Optional replyTo is an ObjectId of an original comment on the same public Track. A missing/deleted parent returns 409; nested replies return 400. requestId replay also checks replyTo. Replies quote the current parent; deleted parents never expose their former body.
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -1503,6 +1504,7 @@ const commentRateLimit = rateLimit({
  *             properties:
  *               body: { type: string, minLength: 1, maxLength: 500 }
  *               atSeconds: { type: integer, minimum: 0, nullable: true }
+ *               replyTo: { type: string, nullable: true, description: Optional ID of an original comment on this public Track. }
  *               requestId: { type: string, format: uuid, description: Reuse the same UUID when retrying this post. }
  *     responses:
  *       '200':
@@ -1541,7 +1543,10 @@ const commentRateLimit = rateLimit({
  *       '401': { description: Authentication required. }
  *       '404': { description: Public Track or own comment not found. }
  */
-router.get('/:trackId/comments', listComments);
+router.get('/:trackId/comments', optionalAuthenticate, listComments);
+router.get('/:trackId/comments/:commentId/reactions', optionalAuthenticate, getReactions);
+const reactionRateLimit=rateLimit({windowMs:60000,limit:60,standardHeaders:'draft-8',legacyHeaders:false,identifier:'comment-reaction',keyGenerator:req=>String(req.user._id),message:{message:'Too many reaction changes. Try again shortly.'}});
+router.put('/:trackId/comments/:commentId/reactions', authenticate, reactionRateLimit, reactToComment);
 router.post('/:trackId/comments', authenticate, commentRateLimit, createComment);
 router.delete('/:trackId/comments/:commentId', authenticate, deleteComment);
 

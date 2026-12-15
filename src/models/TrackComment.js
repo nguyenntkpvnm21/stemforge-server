@@ -7,6 +7,8 @@ const trackCommentSchema = new mongoose.Schema({
   authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   authorName: { type: String, required: true },
   requestId: { type: String, required: true },
+  replyTo: { type: mongoose.Schema.Types.ObjectId, ref: 'TrackComment' },
+  reactions: { type: Map, of: { type: String, enum: ['heart', 'fire', 'clap', 'surprise'] } },
   body: { type: String, trim: true, required: true, maxlength: COMMENT_MAX_LENGTH },
   atSeconds: { type: Number, default: null, validate: {
     validator: (value) => value === null || (Number.isSafeInteger(value) && value >= 0),

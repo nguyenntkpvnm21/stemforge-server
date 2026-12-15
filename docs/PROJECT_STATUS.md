@@ -1,5 +1,9 @@
 # StemForge project status
 
+## Community API release candidate (December 15, 2026)
+
+Follow/unfollow and public-only Following feed, public comment reactions and one-level replies are implemented on feature/community-interactions. Local evidence: 974 automated tests and 11 separate real-MongoDB loopback groups passed; owned replica/data/connections cleaned. No secondary index migration or environment change. Backend must deploy before the matching frontend. Render is not yet verified for this checkpoint. See [COMMUNITY_API.md](COMMUNITY_API.md). Historical checkpoints below are unchanged; overall contract remains Draft.
+
 ## Listening insights / Creator Dashboard (December 13, 2026; local review only)
 
 Implemented on separate feature/listening-insights worktrees from backend 20af71d
